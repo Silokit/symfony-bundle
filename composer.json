@@ -1,0 +1,63 @@
+{
+    "name": "silokit/symfony-bundle",
+    "description": "Connects a Symfony application to SiloKit Core: sign-in hand-off, Silo context per request, Policy through a voter, problem+json errors, outbox to Messenger.",
+    "type": "symfony-bundle",
+    "license": "proprietary",
+    "minimum-stability": "dev",
+    "prefer-stable": true,
+    "repositories": [
+        {
+            "type": "vcs",
+            "url": "https://github.com/Silokit/module-core-contracts"
+        },
+        {
+            "type": "vcs",
+            "url": "https://github.com/Silokit/module-core"
+        }
+    ],
+    "require": {
+        "php": "^8.2",
+        "silokit/module-core-contracts": "^0.1@dev",
+        "symfony/config": "^7.1",
+        "symfony/dependency-injection": "^7.1",
+        "symfony/event-dispatcher": "^7.1",
+        "symfony/http-foundation": "^7.1",
+        "symfony/http-kernel": "^7.1"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^11.5",
+        "silokit/module-core": "^0.1@dev",
+        "symfony/messenger": "^7.1",
+        "symfony/security-core": "^7.1"
+    },
+    "suggest": {
+        "silokit/module-core": "Core itself: the bundle wires Core's booted Application (Boot::application)",
+        "symfony/security-core": "SiloKitVoter: Policy decisions through is_granted()",
+        "symfony/messenger": "MessengerBrokerPublisher: Core's outbox to a message bus"
+    },
+    "autoload": {
+        "psr-4": {
+            "SiloKit\\Symfony\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "SiloKit\\Symfony\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit"
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-main": "0.1.x-dev"
+        },
+        "silokit": {
+            "module-type": "framework-integration",
+            "contracts-version": "0.2.0"
+        }
+    }
+}

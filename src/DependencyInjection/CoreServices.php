@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SiloKit\Symfony\DependencyInjection;
+
+use SiloKit\Contracts\Context\SiloResolver;
+use SiloKit\Contracts\Identity\PersonDirectory;
+use SiloKit\Contracts\Policy\Authorization;
+use SiloKit\Core\Boot\Application;
+use SiloKit\Core\Boot\Boot;
+use SiloKit\Core\Time\SystemClock;
+
+/**
+ * Container factories over Core's booted Application, its public entry point. Only contracts
+ * interfaces leave here, so the rest of the bundle never depends on Core internals.
+ */
+final class CoreServices
+{
+    public static function boot(string $projectDir, string $runtimeFile): Application
+    {
+        if (!class_exists(Boot::class)) {
+            throw new \LogicException('silokit/module-core is not installed.');
+        }
+        if (!is_file($runtimeFile)) {
+            throw new \LogicException("SiloKit runtime configuration not found: {$runtimeFile}.");
+        }
+        $runtime = require $runtimeFile; // reads credentials from the environment or a vault, never committed
+
+        return Boot::application($projectDir, $runtime, new SystemClock());
+    }
+
+    public static function resolver(Application $app): SiloResolver
+    {
+        return $app->kernel->resolver();
+    }
+
+    public static function authorization(Application $app): Authorization
+    {
+        return $app->kernel->authorizer();
+    }
+
+    public static function persons(Application $app): PersonDirectory
+    {
+        return $app->persons ?? throw new \LogicException('This Core has no PERSON directory.');
+    }
+}
