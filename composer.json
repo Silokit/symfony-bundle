@@ -13,6 +13,10 @@
         {
             "type": "vcs",
             "url": "https://github.com/Silokit/module-core"
+        },
+        {
+            "type": "vcs",
+            "url": "https://github.com/Silokit/module-localization"
         }
     ],
     "require": {
@@ -27,13 +31,17 @@
     "require-dev": {
         "phpunit/phpunit": "^11.5",
         "silokit/module-core": "^0.1@dev",
+        "silokit/module-localization": "^0.1@dev",
         "symfony/messenger": "^7.1",
-        "symfony/security-core": "^7.1"
+        "symfony/security-core": "^7.1",
+        "symfony/translation": "^7.1"
     },
     "suggest": {
         "silokit/module-core": "Core itself: the bundle wires Core's booted Application (Boot::application)",
         "symfony/security-core": "SiloKitVoter: Policy decisions through is_granted()",
-        "symfony/messenger": "MessengerBrokerPublisher: Core's outbox to a message bus"
+        "symfony/messenger": "MessengerBrokerPublisher: Core's outbox to a message bus",
+        "silokit/module-localization": "Translations (D50): locale resolution per request, Locales, Translator and Formatter services, SiloKit catalogues in Symfony's translator",
+        "symfony/translation": "SiloKitTranslator: SiloKit catalogues through the framework translator and Twig's trans filter"
     },
     "autoload": {
         "psr-4": {

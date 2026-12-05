@@ -1,0 +1,8 @@
+{
+    "namespace": "app",
+    "locale": "zu",
+    "messages": {
+        "app.cart": "Inqola",
+        "app.hello": "Sawubona {name}"
+    }
+}

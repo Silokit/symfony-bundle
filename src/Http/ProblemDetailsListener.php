@@ -31,6 +31,7 @@ final class ProblemDetailsListener
         $problem = ProblemDetails::for($error,
             $requestId instanceof Id ? $requestId : Id::generate(IdType::Request),
             $correlationId instanceof Id ? $correlationId : Id::generate(IdType::Correlation));
-        $event->setResponse(new JsonResponse($problem, $problem['status'], ['Content-Type' => ProblemDetails::CONTENT_TYPE]));
+        // Core's titles are English until its errors have catalogues (rule localization.errors): say so.
+        $event->setResponse(new JsonResponse($problem, $problem['status'], ['Content-Type' => ProblemDetails::CONTENT_TYPE, 'Content-Language' => 'en']));
     }
 }

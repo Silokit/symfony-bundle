@@ -156,6 +156,7 @@ final class HttpTest extends TestCase
                 self::assertSame($status, $event->getResponse()->getStatusCode());
             }
             self::assertSame('application/problem+json', $event->getResponse()->headers->get('Content-Type'));
+            self::assertSame('en', $event->getResponse()->headers->get('Content-Language'), 'Core titles are English until they have catalogues');
             self::assertStringNotContainsString('secret internal detail', (string) $event->getResponse()->getContent());
             self::assertSame($request->attributes->get(SiloContextListener::REQUEST_ID)->value, $body['request_id']);
         }

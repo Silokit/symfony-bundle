@@ -6,6 +6,13 @@ namespace SiloKit\Symfony\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
 use SiloKit\Contracts\Identity\PersonDirectory;
+use SiloKit\Contracts\Localization\Formatter;
+use SiloKit\Contracts\Localization\Locales;
+use SiloKit\Contracts\Localization\Translator;
+use SiloKit\Localization\IcuTranslator;
+use SiloKit\Symfony\Localization\ContentLanguageListener;
+use SiloKit\Symfony\Localization\LocaleListener;
+use SiloKit\Symfony\Localization\SiloKitTranslator;
 use SiloKit\Symfony\Auth\SignInBridge;
 use SiloKit\Symfony\Http\ProblemDetailsListener;
 use SiloKit\Symfony\Http\SiloContextListener;
@@ -40,6 +47,29 @@ final class BundleTest extends TestCase
         }
         self::assertSame([['event' => 'kernel.request', 'priority' => 4]], $c->getDefinition(SiloContextListener::class)->getTag('kernel.event_listener'));
         self::assertTrue($c->getDefinition(SiloKitVoter::class)->hasTag('security.voter'));
+    }
+
+    public function testLocalizationIsWiredOnlyWhenEnabled(): void
+    {
+        $base = ['application_id' => 'shop', 'integration_principal' => 'spn_01J00000000000000000000001', 'silo_id' => 'SILO-SHOP'];
+        self::assertFalse(self::container($base)->hasDefinition(LocaleListener::class));
+
+        $c = self::container($base + ['localization' => ['enabled' => true, 'default_locale' => 'en-ZA', 'supported_locales' => ['en-ZA', 'zu']]]);
+        foreach ([Locales::class, IcuTranslator::class, Formatter::class, LocaleListener::class, ContentLanguageListener::class, SiloKitTranslator::class] as $id) {
+            self::assertTrue($c->hasDefinition($id), $id);
+        }
+        self::assertSame(IcuTranslator::class, (string) $c->getAlias(Translator::class));
+        self::assertSame([['event' => 'kernel.request', 'priority' => 3]], $c->getDefinition(LocaleListener::class)->getTag('kernel.event_listener'),
+            'after the Silo context (4)');
+        self::assertSame(['en-ZA', ['en-ZA', 'zu'], 'lang', 'locale'], \array_slice($c->getDefinition(LocaleListener::class)->getArguments(), 2));
+        self::assertSame('translator', $c->getDefinition(SiloKitTranslator::class)->getDecoratedService()[0]);
+    }
+
+    public function testABadLocaleConfigurationFailsAtBoot(): void
+    {
+        $this->expectException(\SiloKit\Contracts\Error\ContractViolation::class);
+        self::container(['application_id' => 'shop', 'integration_principal' => 'spn_01J00000000000000000000001', 'silo_id' => 'SILO-SHOP',
+            'localization' => ['enabled' => true, 'default_locale' => 'fr', 'supported_locales' => ['en']]]);
     }
 
     public function testAMisconfiguredIntegrationFailsAtBootNotMidRequest(): void

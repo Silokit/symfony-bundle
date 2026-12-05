@@ -1,0 +1,9 @@
+{
+    "namespace": "app",
+    "locale": "en",
+    "messages": {
+        "app.cart": "Cart",
+        "app.hello": "Hello {name}",
+        "app.items": "{count, plural, one {# item} other {# items}}"
+    }
+}

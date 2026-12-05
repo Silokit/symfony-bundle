@@ -19,6 +19,8 @@ final class SignedIn
         public readonly array $principals,
         public readonly array $roles,
         public readonly ?string $method = null,
+        /** The PERSON's preferred locale (identity 1.0.0-rc.3), for the application's Localization\PreferredLocale. */
+        public readonly ?string $preferredLocale = null,
     ) {
     }
 

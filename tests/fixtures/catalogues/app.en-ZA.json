@@ -1,0 +1,7 @@
+{
+    "namespace": "app",
+    "locale": "en-ZA",
+    "messages": {
+        "app.cart": "Trolley"
+    }
+}

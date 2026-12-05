@@ -16,6 +16,7 @@ use SiloKit\Contracts\Identifier\IdType;
 use SiloKit\Contracts\Idempotency\IdempotencyKey;
 use SiloKit\Contracts\Identity\AuthRef;
 use SiloKit\Contracts\Identity\PersonDirectory;
+use SiloKit\Contracts\Localization\LocaleRules;
 
 /**
  * Authentication hand-off (contracts docs/framework-integration.md §1). The application authenticates
@@ -77,7 +78,22 @@ final class SignInBridge
         }
 
         return new SignedIn($personId, array_map(static fn (array $p): Principal => Principal::persona($personId, Id::of(IdType::Persona, $p['persona_id'])), $personas),
-            array_column($personas, 'role'), $method);
+            array_column($personas, 'role'), $method, $person['preferred_locale'] ?? null);
+    }
+
+    /**
+     * Saves the language a person chose, for example from a language switcher (D50 L2; rule
+     * localization.preference): a Hub identity change through the PERSON directory, made by the integration
+     * principal on the person's behalf under Policy UPDATE on person, and audited by Core. Null clears it. A
+     * locale the Silo does not offer is kept but not used there. Pass the same key to retry the same choice;
+     * by default each call is a new change.
+     *
+     * @return array<string, mixed> the PERSON, contracts identity/person
+     */
+    public function setPreferredLocale(Id $personId, ?string $locale, ?IdempotencyKey $key = null): array
+    {
+        return $this->directory->setPreferredLocale($this->asIntegration(), $personId, $locale === null ? null : LocaleRules::canonical($locale),
+            $key ?? IdempotencyKey::of('sib-' . bin2hex(random_bytes(16))));
     }
 
     private function asIntegration(): AuthenticatedRequest

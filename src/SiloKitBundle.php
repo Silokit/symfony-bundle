@@ -4,26 +4,42 @@ declare(strict_types=1);
 
 namespace SiloKit\Symfony;
 
+use SiloKit\Contracts\Configuration\Settings;
 use SiloKit\Contracts\Context\SiloResolver;
 use SiloKit\Contracts\Identifier\Id;
 use SiloKit\Contracts\Identifier\IdType;
 use SiloKit\Contracts\Identity\PersonDirectory;
+use SiloKit\Contracts\Localization\Formatter;
+use SiloKit\Contracts\Localization\LocaleRules;
+use SiloKit\Contracts\Localization\Locales;
+use SiloKit\Contracts\Localization\Translator;
 use SiloKit\Contracts\Policy\Authorization;
+use SiloKit\Localization\Catalogues;
+use SiloKit\Localization\IcuTranslator;
+use SiloKit\Localization\LocalizationModule;
 use SiloKit\Symfony\Auth\SignInBridge;
 use SiloKit\Symfony\DependencyInjection\CoreServices;
 use SiloKit\Symfony\Http\CurrentContext;
 use SiloKit\Symfony\Http\ProblemDetailsListener;
 use SiloKit\Symfony\Http\RequestPrincipal;
 use SiloKit\Symfony\Http\SiloContextListener;
+use SiloKit\Symfony\Localization\ContentLanguageListener;
+use SiloKit\Symfony\Localization\LocaleListener;
+use SiloKit\Symfony\Localization\LocalizationServices;
+use SiloKit\Symfony\Localization\PreferredLocale;
+use SiloKit\Symfony\Localization\SiloKitTranslator;
 use SiloKit\Symfony\Messenger\MessengerBrokerPublisher;
 use SiloKit\Symfony\Security\SiloKitVoter;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
+use Symfony\Component\DependencyInjection\Loader\Configurator\ServicesConfigurator;
 use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface;
+use Symfony\Component\Translation\TranslatorBagInterface;
 
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 
@@ -38,6 +54,12 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
  *         silo_id: SILO-MY-SHOP                # sign-in Silo and the default requested Silo
  *         onboarding: [{ role: buyer }]        # PERSONAs a new user gets
  *         runtime_file: '%kernel.project_dir%/config/silokit/runtime.php'  # Core's runtime configuration
+ *         localization:                        # optional (D50): needs module-localization and module-configuration
+ *             enabled: true
+ *             default_locale: en-ZA            # the application layer; a Silo may override both
+ *             supported_locales: [en-ZA, zu-ZA, af-ZA]
+ *             query_parameter: lang            # explicit choice: ?lang=…, else the cookie
+ *             cookie: locale
  *
  * The application implements Http\RequestPrincipal (who is acting on a request) and registers it as a
  * service; credentials stay in the runtime file's environment or vault, never in this configuration.
@@ -63,7 +85,52 @@ final class SiloKitBundle extends AbstractBundle
                         ->end()
                     ->end()
                 ->end()
+                ->arrayNode('localization')
+                    ->canBeEnabled()
+                    ->children()
+                        ->scalarNode('default_locale')->defaultValue('en')->end()
+                        ->arrayNode('supported_locales')->scalarPrototype()->end()->defaultValue(['en'])->end()
+                        ->scalarNode('query_parameter')->defaultValue('lang')->end()
+                        ->scalarNode('cookie')->defaultValue('locale')->end()
+                    ->end()
+                ->end()
             ->end();
+    }
+
+    /**
+     * Translations (D50): module-localization's Locales, Translator and Formatter as services, the request's
+     * locale resolved after its Silo context, `Content-Language` on responses, and SiloKit's catalogues
+     * offered to the framework's translator. default_locale and supported_locales are the application layer:
+     * pass the same values to `LocalizationModule::settingDefinitions()` in Core's runtime configuration.
+     *
+     * @param array{default_locale: string, supported_locales: list<string>, query_parameter: string, cookie: string} $l
+     */
+    private static function localization(array $l, string $siloId, ServicesConfigurator $s): void
+    {
+        if (!class_exists(LocalizationModule::class)) {
+            throw new \LogicException('silokit.localization needs silokit/module-localization.');
+        }
+        LocaleRules::checkSupported($l['default_locale'], $l['supported_locales']); // fails at boot, not mid-request
+        $s->set(LocalizationModule::class)->factory([LocalizationServices::class, 'module'])->args([service('silokit.application'), $siloId]);
+        $s->set('silokit.localization.settings', Settings::class)->factory([LocalizationServices::class, 'settings'])
+            ->args([service('silokit.application'), $siloId]);
+        $s->set(Locales::class)->factory([LocalizationServices::class, 'locales'])
+            ->args([service(LocalizationModule::class), service('silokit.localization.settings')]);
+        $s->set(IcuTranslator::class)->factory([LocalizationServices::class, 'translator'])->args([service(LocalizationModule::class), service(Locales::class)]);
+        $s->alias(Translator::class, IcuTranslator::class);
+        $s->set(Formatter::class)->factory([LocalizationServices::class, 'formatter'])->args([service(LocalizationModule::class)]);
+        $s->set(Catalogues::class)->factory([LocalizationServices::class, 'catalogues'])->args([service(LocalizationModule::class)]);
+        // After the Silo context (priority 4), before controllers.
+        $s->set(LocaleListener::class)
+            ->args([service(Locales::class), service(PreferredLocale::class)->nullOnInvalid(), $l['default_locale'], $l['supported_locales'],
+                $l['query_parameter'], $l['cookie']])
+            ->tag('kernel.event_listener', ['event' => KernelEvents::REQUEST, 'priority' => 3]);
+        $s->set(ContentLanguageListener::class)->tag('kernel.event_listener', ['event' => KernelEvents::RESPONSE, 'priority' => 0]);
+        if (interface_exists(TranslatorBagInterface::class)) {
+            $s->set(SiloKitTranslator::class)
+                ->decorate('translator', null, 0, ContainerInterface::IGNORE_ON_INVALID_REFERENCE)
+                ->args([service('.inner'), service(IcuTranslator::class), service(Catalogues::class), service('request_stack'), $l['default_locale']]);
+        }
     }
 
     /** @param array<string, mixed> $config */
@@ -90,6 +157,9 @@ final class SiloKitBundle extends AbstractBundle
             ->tag('kernel.event_listener', ['event' => KernelEvents::REQUEST, 'priority' => 4]);
         $s->set(ProblemDetailsListener::class)->tag('kernel.event_listener', ['event' => KernelEvents::EXCEPTION, 'priority' => 0]);
 
+        if ($config['localization']['enabled']) {
+            self::localization($config['localization'], $config['silo_id'], $s);
+        }
         if (interface_exists(VoterInterface::class)) {
             $s->set(SiloKitVoter::class)->args([service(Authorization::class), service(CurrentContext::class)])->tag('security.voter');
         }

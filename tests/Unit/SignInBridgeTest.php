@@ -41,6 +41,25 @@ final class SignInBridgeTest extends TestCase
         self::assertSame(['service'], array_values(array_unique($this->directory->callers)), 'always as the integration, never as the user');
     }
 
+    public function testAChosenLanguageIsSavedOnThePersonAndComesBackAtSignIn(): void
+    {
+        $bridge = $this->bridge();
+        $first = $bridge->signIn('member-9', 'Sipho');
+        self::assertNull($first->preferredLocale);
+
+        $person = $bridge->setPreferredLocale($first->personId, 'ZU-za');
+        self::assertSame('zu-ZA', $person['preferred_locale'], 'canonicalized before it is stored');
+        self::assertSame('zu-ZA', $bridge->signIn('member-9', 'Sipho')->preferredLocale);
+        $bridge->setPreferredLocale($first->personId, 'en');
+        self::assertSame('en', $bridge->signIn('member-9', 'Sipho')->preferredLocale, 'a second change is a new change, not a replay');
+        $bridge->setPreferredLocale($first->personId, null);
+        self::assertNull($bridge->signIn('member-9', 'Sipho')->preferredLocale, 'cleared');
+        self::assertSame(['service'], array_values(array_unique($this->directory->callers)), 'as the integration, on the person\'s behalf');
+
+        $this->expectException(\SiloKit\Contracts\Error\ContractViolation::class);
+        $bridge->setPreferredLocale($first->personId, 'en_GB');
+    }
+
     public function testARacingFirstSignInReplaysTheSameKeyInsteadOfCreatingASecondPerson(): void
     {
         $bridge = $this->bridge();

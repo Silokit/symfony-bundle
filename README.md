@@ -19,6 +19,7 @@ PostgreSQL (see below).
 | §2 Silo context per request | `Http\SiloContextListener` (after the firewall): your `Http\RequestPrincipal` says who is acting; `X-Silo-Id` (or the configured Silo) goes to Core's resolver as a request; the context lives in the request only. `Http\CurrentContext::get()` for business code |
 | §3 Authorization | `Security\SiloKitVoter`: `is_granted('silokit:CONFIRM:order', $orderId)` or a `PolicySubject` with attributes and `sensitive`. Calls Core's Authorization and nothing else; no context means denied |
 | §4 Headers and errors | `X-Request-Id` / `X-Correlation-Id` kept when well formed; Core's errors become `application/problem+json` with their contract code (`Http\ProblemDetailsListener`); your own errors keep your handling |
+| Translations ([D50](https://github.com/Silokit/docs/blob/main/decisions.md#d50) rule 12; optional) | `Localization\LocaleListener` resolves each request's locale after its Silo context. The order is the explicit choice (`?lang=`, then the `locale` cookie), then your `Localization\PreferredLocale`, then `Accept-Language`, then the default. The Silo's settings apply when there is a context, the application layer's otherwise. The locale is set on the request. `ContentLanguageListener` adds `Content-Language` and `Vary: Accept-Language`. `SiloKitTranslator` decorates the framework's `translator`, so `{{ 'shop.cart'\|trans }}` reads SiloKit catalogues (other keys and domains are unchanged). `Locales`, `Translator` and `Formatter` are services. `SignInBridge::setPreferredLocale()` saves a person's choice, and `SignedIn::$preferredLocale` brings it back at sign-in. Problem responses say `Content-Language: en`, since Core's titles are English for now |
 | §5 Events | `Messenger\MessengerBrokerPublisher` (contracts `BrokerPublisher`) for Core's outbox relay; `Messenger\SiloKitEventHandler` hands bus messages to Core's consumers, which deduplicate by `event_id` |
 
 ```yaml
@@ -29,11 +30,23 @@ silokit:
     silo_id: SILO-MY-SHOP
     onboarding: [{ role: buyer }]
     runtime_file: '%kernel.project_dir%/config/silokit/runtime.php'   # returns Core's runtime array; reads env/vault
+    localization:                            # optional: needs silokit/module-localization and module-configuration
+        enabled: true
+        default_locale: en-ZA                # the application layer; a Silo may override both settings
+        supported_locales: [en-ZA, zu-ZA]
 ```
+
+With localization enabled, Core's runtime configuration must install `localization` and `configuration`. It
+must also give configuration `LocalizationModule::settingDefinitions('en-ZA', ['en-ZA', 'zu-ZA'])`, with the
+same values as above, among its definitions.
 
 Keep event order: route `SiloKitEventMessage` to one transport consumed by one worker.
 
 ## Not done yet
+
+- Translations have been tested only with doubles and a booted `module-localization`. They have not run
+  inside a Symfony kernel, and not against a real Core with module-configuration on PostgreSQL. Core's error
+  titles are not localized yet (rule localization.errors).
 
 - §7 conformance against a real Core: one PERSON per auth_ref under concurrent first sign-ins, no
   request reaching business code without a context, an audited denial through the voter, error

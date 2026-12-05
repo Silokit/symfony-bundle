@@ -71,6 +71,22 @@ final class InMemoryPersonDirectory implements PersonDirectory
         return array_values(array_filter($this->personas, static fn (array $p): bool => $p['person_id'] === $personId->value && $p['silo_id'] === $caller->requestedSiloId));
     }
 
+    public function setPreferredLocale(AuthenticatedRequest $caller, Id $personId, ?string $locale, IdempotencyKey $key): array
+    {
+        $this->callers[] = $caller->principal->isService() ? 'service' : 'user';
+
+        return $this->replays['locale' . $key->value] ??= (function () use ($personId, $locale): array {
+            $person = $this->persons[$personId->value] ?? throw new SiloKitException(ErrorCode::ResourceNotFound, 'none');
+            if ($locale === null) {
+                unset($person['preferred_locale']);
+            } else {
+                $person['preferred_locale'] = $locale;
+            }
+
+            return $this->persons[$personId->value] = $person;
+        })();
+    }
+
     public function orderErasure(AuthenticatedRequest $caller, Id $personId, string $retentionPlanRef, string $reason, IdempotencyKey $key): array
     {
         throw new \LogicException('not used');
