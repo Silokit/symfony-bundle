@@ -234,17 +234,18 @@ final class LocalizationTest extends TestCase
             private const APP = ['localization.default_locale' => 'en-ZA', 'localization.supported_locales' => ['en-ZA', 'zu', 'en']];
             private const SILOS = ['SILO-ZULU' => ['localization.default_locale' => 'zu', 'localization.supported_locales' => ['zu', 'en']]];
 
-            public function value(SiloContext $context, string $key): mixed
+            public function value(SiloContext $context, string $key, ?string $scope = null): mixed
             {
                 return self::SILOS[$context->siloId->value][$key] ?? self::APP[$key];
             }
 
-            public function setting(SiloContext $context, string $key): array { throw new \LogicException(); }
-            public function settings(SiloContext $context): array { throw new \LogicException(); }
-            public function versions(SiloContext $context, string $key): array { throw new \LogicException(); }
+            public function setting(SiloContext $context, string $key, ?string $scope = null): array { throw new \LogicException(); }
+            public function settings(SiloContext $context, ?string $scope = null): array { throw new \LogicException(); }
+            public function versions(SiloContext $context, string $key, ?string $scope = null): array { throw new \LogicException(); }
             public function set(SiloContext $context, array $request, IdempotencyKey $key): array { throw new \LogicException(); }
             public function clear(SiloContext $context, array $request, IdempotencyKey $key): array { throw new \LogicException(); }
             public function rollback(SiloContext $context, array $request, IdempotencyKey $key): array { throw new \LogicException(); }
+            public function overrides(SiloContext $context, string $key): array { throw new \LogicException(); }
         };
     }
 }
