@@ -34,6 +34,8 @@ final class PhoneSignInTest extends TestCase
         $this->auth = new FakePhoneAuthentication();
         $this->resolver = new RecordingResolver();
         $this->directory = new InMemoryPersonDirectory();
+        // module-auth creates the PERSON at the first verified code; the bundle only reads it.
+        $this->directory->persons[$this->auth->personId] = ['person_id' => $this->auth->personId, 'status' => 'active', 'display_name' => '+263 •••• 4567', 'auth_refs' => []];
         $bridge = new SignInBridge($this->directory, 'shop', self::ZA, 'SILO-ZA', [['role' => 'client']], ['SILO-ZW' => self::ZW]);
         $this->phone = new PhoneSignIn($this->auth, $this->resolver, $bridge);
     }
@@ -68,6 +70,18 @@ final class PhoneSignInTest extends TestCase
 
         $this->expectException(\SiloKit\Contracts\Error\ContractViolation::class);
         $this->phone->sendCode('+27821234567', 'client', 'web', 'not a silo');
+    }
+
+    public function testALanguageSavedEarlierComesBackAtPhoneSignIn(): void
+    {
+        $grant = $this->phone->verify('chl_01J00000000000000000000001', '4821')['grant'];
+        self::assertNull($this->phone->signIn($grant, 'client', 'web', 'device-1')->signedIn->preferredLocale);
+        $this->directory->persons[$this->auth->personId]['preferred_locale'] = 'sn-ZW';
+        self::assertSame('sn-ZW', $this->phone->signIn($grant, 'client', 'web', 'device-1', null, 'SILO-ZW')->signedIn->preferredLocale);
+
+        $this->directory->persons[$this->auth->personId]['status'] = 'erased';
+        $this->expectExceptionObject(new \SiloKit\Contracts\Error\SiloKitException(\SiloKit\Contracts\Error\ErrorCode::PersonaInvalid, 'This PERSON cannot sign in.'));
+        $this->phone->signIn($grant, 'client', 'web', 'device-1');
     }
 
     public function testASignedInBrowserActsAsItsPersonaUntilTheTokenFailsOrTheSessionIsHeld(): void

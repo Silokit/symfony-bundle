@@ -38,6 +38,13 @@ final class InMemoryPersonDirectory implements PersonDirectory
         return $this->persons[$id];
     }
 
+    public function get(AuthenticatedRequest $caller, Id $personId): array
+    {
+        $this->callers[] = $caller->principal->isService() ? 'service' : 'user';
+
+        return $this->persons[$personId->value] ?? throw new SiloKitException(ErrorCode::ResourceNotFound, 'none');
+    }
+
     public function create(AuthenticatedRequest $caller, string $displayName, AuthRef $ref, IdempotencyKey $key): array
     {
         $this->callers[] = $caller->principal->isService() ? 'service' : 'user';

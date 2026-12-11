@@ -2,6 +2,10 @@
 
 ## Unreleased (0.1.0-dev)
 
+- **Phone sign-in carries the PERSON's language.** `SignInBridge::signInPerson` reads the PERSON
+  (`PersonDirectory::get`), so `SignedIn::$preferredLocale` holds a language saved earlier, and a PERSON
+  that is not active cannot sign in, as with `signIn`. Needs module-core-contracts and module-core with `get()`.
+
 - **Application tables (D53).** `SiloKit\Contracts\Database\SiloWork` is a service: Core's Silo unit of work
   (`Application::work()`), lazy like the others. The application's own SQL runs inside it with a resolved
   context (framework-integration §8). Needs module-core `90ddb1e`.

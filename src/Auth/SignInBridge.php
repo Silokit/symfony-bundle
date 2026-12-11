@@ -88,7 +88,8 @@ final class SignInBridge
 
     /**
      * The same hand-off for a PERSON SiloKit itself signed in: module-auth's phone sign-in (D52) found or
-     * created the PERSON, so only the PERSONAs remain. The PERSON's preferred locale is not read here.
+     * created the PERSON, so only the PERSONAs remain. The PERSON's preferred locale is read (getPerson), so
+     * a language saved earlier applies from sign-in on.
      *
      * @param string|null $siloId as in signIn()
      */
@@ -99,7 +100,12 @@ final class SignInBridge
         }
         $silo = $this->silo($siloId);
 
-        return $this->onboard($personId, $silo, "person\n{$personId->value}", $method, null);
+        $person = $this->directory->get($this->asIntegration($silo), $personId);
+        if ($person['status'] !== 'active') {
+            throw new SiloKitException(ErrorCode::PersonaInvalid, 'This PERSON cannot sign in.');
+        }
+
+        return $this->onboard($personId, $silo, "person\n{$personId->value}", $method, $person['preferred_locale'] ?? null);
     }
 
     /**
