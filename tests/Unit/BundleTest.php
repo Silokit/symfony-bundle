@@ -49,6 +49,32 @@ final class BundleTest extends TestCase
         self::assertTrue($c->getDefinition(SiloKitVoter::class)->hasTag('security.voter'));
     }
 
+    public function testCoreBootsOnlyWhenARequestNeedsIt(): void
+    {
+        $c = self::container(['application_id' => 'shop', 'integration_principal' => 'spn_01J00000000000000000000001', 'silo_id' => 'SILO-SHOP',
+            'runtime_file' => '/nonexistent/runtime.php']);
+        $c->register('request_stack', \Symfony\Component\HttpFoundation\RequestStack::class)->setPublic(true);
+        $c->register(\SiloKit\Symfony\Http\RequestPrincipal::class, AnonymousOnly::class);
+        $c->getDefinition(SiloContextListener::class)->setPublic(true);
+        $c->getDefinition(SignInBridge::class)->setPublic(true);
+        $c->getDefinition(PersonDirectory::class)->setPublic(true);
+        $c->compile();
+
+        $listener = $c->get(SiloContextListener::class); // Core is not booted to build it
+        self::assertInstanceOf(SignInBridge::class, $c->get(SignInBridge::class));
+        $request = new \Symfony\Component\HttpFoundation\Request();
+        $listener(new \Symfony\Component\HttpKernel\Event\RequestEvent(new class implements \Symfony\Component\HttpKernel\HttpKernelInterface {
+            public function handle(\Symfony\Component\HttpFoundation\Request $request, int $type = self::MAIN_REQUEST, bool $catch = true): \Symfony\Component\HttpFoundation\Response
+            {
+                throw new \LogicException();
+            }
+        }, $request, \Symfony\Component\HttpKernel\HttpKernelInterface::MAIN_REQUEST));
+        self::assertFalse($request->attributes->has(SiloContextListener::ATTRIBUTE), 'an anonymous request ran without Core');
+
+        $this->expectExceptionMessage('SiloKit runtime configuration not found');
+        $c->get(PersonDirectory::class)->personas(\SiloKit\Symfony\Tests\Doubles\Contexts::integrationRequest(), \SiloKit\Contracts\Identifier\Id::generate(\SiloKit\Contracts\Identifier\IdType::Person));
+    }
+
     public function testLocalizationIsWiredOnlyWhenEnabled(): void
     {
         $base = ['application_id' => 'shop', 'integration_principal' => 'spn_01J00000000000000000000001', 'silo_id' => 'SILO-SHOP'];
@@ -76,5 +102,14 @@ final class BundleTest extends TestCase
     {
         $this->expectException(\Throwable::class);
         self::container(['application_id' => 'shop', 'integration_principal' => 'psn_01J00000000000000000000001', 'silo_id' => 'SILO-SHOP']);
+    }
+}
+
+/** @internal */
+final class AnonymousOnly implements \SiloKit\Symfony\Http\RequestPrincipal
+{
+    public function principal(\Symfony\Component\HttpFoundation\Request $request): ?array
+    {
+        return null;
     }
 }

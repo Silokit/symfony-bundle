@@ -15,6 +15,12 @@ use SiloKit\Contracts\Identifier\SiloId;
 
 final class Contexts
 {
+    public static function integrationRequest(string $silo = 'SILO-SHOP'): \SiloKit\Contracts\Context\AuthenticatedRequest
+    {
+        return new \SiloKit\Contracts\Context\AuthenticatedRequest(Principal::service(Id::generate(IdType::ServicePrincipal)), Id::generate(IdType::Request),
+            Id::generate(IdType::Correlation), self::security(), $silo);
+    }
+
     public static function security(): SecurityContext
     {
         return new SecurityContext(null, null, AuthenticationAssurance::SingleFactor, RiskLevel::Low);

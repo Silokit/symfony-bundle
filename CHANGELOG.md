@@ -6,6 +6,10 @@
   `SignInBridge::signIn()` takes an optional Silo: the PERSON is one per auth_ref, and PERSONAs and onboarding
   belong to the Silo signed in to (`SignedIn::$siloId`). New optional `Http\RequestSilo`: the application's
   choice of Silo per request, after a client's `X-Silo-Id` and before the configured default. Additive.
+  `integration_principals` (Silo ⇒ service principal): Core scopes a service principal to one Silo, so each
+  Silo users sign in to needs its own integration principal.
+- **Core boots on first use.** The resolver, authorizer and PERSON directory are lazy services, so a request
+  that never needs SiloKit (an anonymous page) never boots Core or opens a connection.
 
 - **Translations (D50 rule 12).** Optional `silokit.localization`:
   - `Localization\LocaleListener` (rule localization.resolve, once per request after the Silo context);

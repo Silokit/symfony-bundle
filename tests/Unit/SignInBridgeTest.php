@@ -22,8 +22,12 @@ final class SignInBridgeTest extends TestCase
 
     private function bridge(array $onboarding = [['role' => 'buyer']]): SignInBridge
     {
-        return new SignInBridge($this->directory, 'shop', (string) Id::generate(IdType::ServicePrincipal), 'SILO-SHOP', $onboarding);
+        return new SignInBridge($this->directory, 'shop', (string) Id::generate(IdType::ServicePrincipal), 'SILO-SHOP', $onboarding,
+            ['SILO-ZA' => self::ZA, 'SILO-ZW' => self::ZW]);
     }
+
+    private const ZA = 'spn_01JFVR8Z0000000000000000ZA';
+    private const ZW = 'spn_01JFVR8Z0000000000000000ZW';
 
     public function testFirstSignInCreatesOnePersonWithItsOnboardingPersonaAndLaterSignInsFindIt(): void
     {
@@ -52,6 +56,14 @@ final class SignInBridgeTest extends TestCase
         self::assertSame($zw->as('buyer')->personaId?->value, $this->bridge()->signIn('member-7', 'Thandi', null, 'SILO-ZW')->as('buyer')->personaId?->value);
         self::assertCount(2, $this->directory->personas, 'signing in again onboards nothing twice');
         self::assertSame('SILO-SHOP', $this->bridge()->signIn('member-7', 'Thandi')->siloId, 'none named: the configured Silo');
+        self::assertContains(self::ZW, $this->directory->servicePrincipals, 'each Silo\'s calls run as that Silo\'s integration principal');
+        self::assertContains(self::ZA, $this->directory->servicePrincipals);
+        try {
+            $this->bridge()->signIn('member-7', 'Thandi', null, 'SILO-KE');
+            self::fail('a Silo without an integration principal');
+        } catch (\LogicException) {
+            $this->addToAssertionCount(1);
+        }
 
         $this->expectException(\SiloKit\Contracts\Error\ContractViolation::class);
         $this->bridge()->signIn('member-7', 'Thandi', null, 'not a silo');

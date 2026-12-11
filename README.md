@@ -28,6 +28,7 @@ silokit:
     application_id: shop
     integration_principal: spn_01J...        # the service principal directory calls run as
     silo_id: SILO-MY-SHOP
+    integration_principals: { SILO-MY-SHOP-ZW: spn_01J... }   # optional: other Silos users sign in to, each with its own
     onboarding: [{ role: buyer }]
     runtime_file: '%kernel.project_dir%/config/silokit/runtime.php'   # returns Core's runtime array; reads env/vault
     localization:                            # optional: needs silokit/module-localization and module-configuration

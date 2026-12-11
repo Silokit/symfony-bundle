@@ -27,6 +27,8 @@ final class InMemoryPersonDirectory implements PersonDirectory
     private array $replays = [];
     /** @var list<string> the principal kind of each call */
     public array $callers = [];
+    /** @var list<string> the service principal of each persona call */
+    public array $servicePrincipals = [];
 
     public function findByAuthRef(AuthenticatedRequest $caller, AuthRef $ref): array
     {
@@ -59,6 +61,7 @@ final class InMemoryPersonDirectory implements PersonDirectory
     public function createPersona(AuthenticatedRequest $caller, Id $personId, string $role, array $attributes, IdempotencyKey $key): array
     {
         $this->callers[] = $caller->principal->isService() ? 'service' : 'user';
+        $this->servicePrincipals[] = (string) $caller->principal->servicePrincipalId?->value;
 
         return $this->replays['persona' . $key->value] ??= $this->personas[] = ['persona_id' => Id::generate(IdType::Persona)->value,
             'person_id' => $personId->value, 'silo_id' => $caller->requestedSiloId, 'role' => $role, 'attributes' => (object) $attributes, 'status' => 'active'];

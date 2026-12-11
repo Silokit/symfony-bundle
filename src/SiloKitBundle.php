@@ -51,7 +51,8 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
  *
  *     silokit:
  *         application_id: shop                 # auth_refs are app:shop
- *         integration_principal: spn_…         # the service principal directory calls run as
+ *         integration_principal: spn_…         # the service principal directory calls run as, scoped to silo_id
+ *         integration_principals: { SILO-ZW: spn_… }  # optional: the same for other Silos users sign in to
  *         silo_id: SILO-MY-SHOP                # default sign-in Silo and default requested Silo (Http\RequestSilo may choose per request)
  *         onboarding: [{ role: buyer }]        # PERSONAs a new user gets
  *         runtime_file: '%kernel.project_dir%/config/silokit/runtime.php'  # Core's runtime configuration
@@ -76,6 +77,7 @@ final class SiloKitBundle extends AbstractBundle
                 ->scalarNode('application_id')->isRequired()->cannotBeEmpty()->end()
                 ->scalarNode('integration_principal')->isRequired()->cannotBeEmpty()->end()
                 ->scalarNode('silo_id')->isRequired()->cannotBeEmpty()->end()
+                ->arrayNode('integration_principals')->useAttributeAsKey('silo')->scalarPrototype()->end()->end()
                 ->scalarNode('silo_header')->defaultValue('X-Silo-Id')->end()
                 ->scalarNode('runtime_file')->defaultValue('%kernel.project_dir%/config/silokit/runtime.php')->end()
                 ->arrayNode('onboarding')
@@ -138,19 +140,25 @@ final class SiloKitBundle extends AbstractBundle
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
         Id::of(IdType::ServicePrincipal, $config['integration_principal']); // fails at boot, not mid-request
+        foreach ($config['integration_principals'] as $principal) {
+            Id::of(IdType::ServicePrincipal, (string) $principal);
+        }
         $s = $container->services();
 
         $s->set('silokit.application', \SiloKit\Core\Boot\Application::class)
             ->factory([CoreServices::class, 'boot'])
             ->args(['%kernel.project_dir%', $config['runtime_file']]);
-        $s->set(SiloResolver::class)->factory([CoreServices::class, 'resolver'])->args([service('silokit.application')]);
-        $s->set(Authorization::class)->factory([CoreServices::class, 'authorization'])->args([service('silokit.application')]);
-        $s->set(PersonDirectory::class)->factory([CoreServices::class, 'persons'])->args([service('silokit.application')]);
+        // Lazy: Core boots (and connects) on first use, so a request that never needs SiloKit, such as an
+        // anonymous page, never boots it.
+        $s->set(SiloResolver::class)->factory([CoreServices::class, 'resolver'])->args([service('silokit.application')])->lazy();
+        $s->set(Authorization::class)->factory([CoreServices::class, 'authorization'])->args([service('silokit.application')])->lazy();
+        $s->set(PersonDirectory::class)->factory([CoreServices::class, 'persons'])->args([service('silokit.application')])->lazy();
 
         $s->set(CurrentContext::class)->args([service('request_stack')]);
         $s->set(SignInBridge::class)->args([
             service(PersonDirectory::class), $config['application_id'], $config['integration_principal'],
             $config['silo_id'], array_map(static fn (array $g): array => ['role' => $g['role'], 'attributes' => $g['attributes'] ?? []], $config['onboarding']),
+            $config['integration_principals'],
         ]);
         // After the firewall (priority 8), before controllers.
         $s->set(SiloContextListener::class)

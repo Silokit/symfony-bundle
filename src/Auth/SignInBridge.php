@@ -31,10 +31,14 @@ use SiloKit\Contracts\Localization\LocaleRules;
 final class SignInBridge
 {
     private readonly Id $integration;
+    /** @var array<string, Id> Silo id => that Silo's integration service principal */
+    private readonly array $integrations;
 
     /**
      * @param list<array{role: string, attributes?: array<string, string|bool|int>}> $onboarding PERSONAs a user gets in the Silo they sign in to
      * @param string $siloId the default sign-in Silo, when signIn() names none
+     * @param array<string, string> $integrationPrincipals other Silos the application signs users in to => the
+     *        integration service principal scoped to each (Core scopes a service principal to one Silo)
      */
     public function __construct(
         private readonly PersonDirectory $directory,
@@ -42,8 +46,14 @@ final class SignInBridge
         string $integrationPrincipal,
         private readonly string $siloId,
         private readonly array $onboarding,
+        array $integrationPrincipals = [],
     ) {
         $this->integration = Id::of(IdType::ServicePrincipal, $integrationPrincipal); // spn_…, or it fails at boot
+        $integrations = [];
+        foreach ($integrationPrincipals as $silo => $principal) {
+            $integrations[SiloId::of((string) $silo)->value] = Id::of(IdType::ServicePrincipal, (string) $principal);
+        }
+        $this->integrations = $integrations + [$siloId => $this->integration];
         AuthRef::application($applicationId, 'probe'); // the application id is valid in an auth_ref
     }
 
@@ -57,6 +67,9 @@ final class SignInBridge
     public function signIn(string $userId, string $displayName, ?string $method = null, ?string $siloId = null): SignedIn
     {
         $silo = $siloId === null ? $this->siloId : SiloId::of($siloId)->value;
+        if (!isset($this->integrations[$silo])) {
+            throw new \LogicException("No integration principal is configured for {$silo} (silokit.integration_principals).");
+        }
         if (str_contains($userId, '@') || preg_match('/^\+[0-9 ()-]{7,}$/D', $userId) === 1) {
             throw new \InvalidArgumentException('The auth_ref subject is an opaque user id, never an email address or phone number.');
         }
@@ -104,8 +117,10 @@ final class SignInBridge
 
     private function asIntegration(?string $silo = null): AuthenticatedRequest
     {
-        return new AuthenticatedRequest(Principal::service($this->integration), Id::generate(IdType::Request), Id::generate(IdType::Correlation),
-            new SecurityContext(null, null, AuthenticationAssurance::MultiFactor, RiskLevel::Low), $silo ?? $this->siloId);
+        $silo ??= $this->siloId;
+
+        return new AuthenticatedRequest(Principal::service($this->integrations[$silo]), Id::generate(IdType::Request), Id::generate(IdType::Correlation),
+            new SecurityContext(null, null, AuthenticationAssurance::MultiFactor, RiskLevel::Low), $silo);
     }
 
     /** Derived from the auth_ref, so every retry and every racing first sign-in uses the same key. */
