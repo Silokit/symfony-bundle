@@ -91,6 +91,20 @@ final class BundleTest extends TestCase
         self::assertSame('translator', $c->getDefinition(SiloKitTranslator::class)->getDecoratedService()[0]);
     }
 
+    public function testPhoneSignInIsWiredOnlyWhenEnabled(): void
+    {
+        $base = ['application_id' => 'shop', 'integration_principal' => 'spn_01J00000000000000000000001', 'silo_id' => 'SILO-SHOP'];
+        self::assertFalse(self::container($base)->hasDefinition(\SiloKit\Symfony\Auth\PhoneSignIn::class));
+
+        $c = self::container($base + ['phone_sign_in' => ['enabled' => true, 'audience' => 'client']]);
+        foreach ([\SiloKit\Contracts\Authentication\PhoneAuthentication::class, \SiloKit\Symfony\Auth\PhoneSignIn::class,
+            \SiloKit\Symfony\Http\AccessTokenPrincipal::class] as $id) {
+            self::assertTrue($c->hasDefinition($id), $id);
+        }
+        self::assertTrue($c->getDefinition(\SiloKit\Contracts\Authentication\PhoneAuthentication::class)->isLazy(), 'Core boots on first use');
+        self::assertSame('client', $c->getDefinition(\SiloKit\Symfony\Http\AccessTokenPrincipal::class)->getArgument(1));
+    }
+
     public function testABadLocaleConfigurationFailsAtBoot(): void
     {
         $this->expectException(\SiloKit\Contracts\Error\ContractViolation::class);

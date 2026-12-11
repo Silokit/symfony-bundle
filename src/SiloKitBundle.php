@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SiloKit\Symfony;
 
+use SiloKit\Contracts\Authentication\PhoneAuthentication;
 use SiloKit\Contracts\Configuration\Settings;
 use SiloKit\Contracts\Context\SiloResolver;
 use SiloKit\Contracts\Identifier\Id;
@@ -17,8 +18,10 @@ use SiloKit\Contracts\Policy\Authorization;
 use SiloKit\Localization\Catalogues;
 use SiloKit\Localization\IcuTranslator;
 use SiloKit\Localization\LocalizationModule;
+use SiloKit\Symfony\Auth\PhoneSignIn;
 use SiloKit\Symfony\Auth\SignInBridge;
 use SiloKit\Symfony\DependencyInjection\CoreServices;
+use SiloKit\Symfony\Http\AccessTokenPrincipal;
 use SiloKit\Symfony\Http\CurrentContext;
 use SiloKit\Symfony\Http\ProblemDetailsListener;
 use SiloKit\Symfony\Http\RequestPrincipal;
@@ -62,9 +65,12 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
  *             supported_locales: [en-ZA, zu-ZA, af-ZA]
  *             query_parameter: lang            # explicit choice: ?lang=…, else the cookie
  *             cookie: locale
+ *         phone_sign_in:                       # optional (D52): needs module-auth (and module-communications) in Core
+ *             enabled: true
+ *             audience: client                 # the audience Http\AccessTokenPrincipal accepts tokens for
  *
- * The application implements Http\RequestPrincipal (who is acting on a request) and registers it as a
- * service; credentials stay in the runtime file's environment or vault, never in this configuration.
+ * The application implements Http\RequestPrincipal (who is acting on a request), or aliases it to
+ * Http\AccessTokenPrincipal when it signs people in by phone, and registers it as a service; credentials stay in the runtime file's environment or vault, never in this configuration.
  */
 final class SiloKitBundle extends AbstractBundle
 {
@@ -86,6 +92,12 @@ final class SiloKitBundle extends AbstractBundle
                             ->scalarNode('role')->isRequired()->cannotBeEmpty()->end()
                             ->arrayNode('attributes')->variablePrototype()->end()->end()
                         ->end()
+                    ->end()
+                ->end()
+                ->arrayNode('phone_sign_in')
+                    ->canBeEnabled()
+                    ->children()
+                        ->scalarNode('audience')->defaultValue('client')->end()
                     ->end()
                 ->end()
                 ->arrayNode('localization')
@@ -167,6 +179,12 @@ final class SiloKitBundle extends AbstractBundle
             ->tag('kernel.event_listener', ['event' => KernelEvents::REQUEST, 'priority' => 4]);
         $s->set(ProblemDetailsListener::class)->tag('kernel.event_listener', ['event' => KernelEvents::EXCEPTION, 'priority' => 0]);
 
+        if ($config['phone_sign_in']['enabled']) {
+            // Lazy like Core's other services: a page that never signs anyone in never boots Core.
+            $s->set(PhoneAuthentication::class)->factory([CoreServices::class, 'phone'])->args([service('silokit.application'), $config['silo_id']])->lazy();
+            $s->set(PhoneSignIn::class)->args([service(PhoneAuthentication::class), service(SiloResolver::class), service(SignInBridge::class)]);
+            $s->set(AccessTokenPrincipal::class)->args([service(PhoneAuthentication::class), $config['phone_sign_in']['audience']]);
+        }
         if ($config['localization']['enabled']) {
             self::localization($config['localization'], $config['silo_id'], $s);
         }

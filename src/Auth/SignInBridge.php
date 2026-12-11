@@ -66,10 +66,7 @@ final class SignInBridge
      */
     public function signIn(string $userId, string $displayName, ?string $method = null, ?string $siloId = null): SignedIn
     {
-        $silo = $siloId === null ? $this->siloId : SiloId::of($siloId)->value;
-        if (!isset($this->integrations[$silo])) {
-            throw new \LogicException("No integration principal is configured for {$silo} (silokit.integration_principals).");
-        }
+        $silo = $this->silo($siloId);
         if (str_contains($userId, '@') || preg_match('/^\+[0-9 ()-]{7,}$/D', $userId) === 1) {
             throw new \InvalidArgumentException('The auth_ref subject is an opaque user id, never an email address or phone number.');
         }
@@ -80,24 +77,65 @@ final class SignInBridge
             if ($e->errorCode !== ErrorCode::ResourceNotFound) {
                 throw $e;
             }
-            $person = $this->directory->create($this->asIntegration($silo), $displayName, $ref, self::key('person', $ref));
+            $person = $this->directory->create($this->asIntegration($silo), $displayName, $ref, self::key('person', "{$ref->provider}\n{$ref->subject}"));
         }
         if ($person['status'] !== 'active') {
             throw new SiloKitException(ErrorCode::PersonaInvalid, 'This PERSON cannot sign in.');
         }
-        $personId = Id::of(IdType::Person, $person['person_id']);
+
+        return $this->onboard(Id::of(IdType::Person, $person['person_id']), $silo, "{$ref->provider}\n{$ref->subject}", $method, $person['preferred_locale'] ?? null);
+    }
+
+    /**
+     * The same hand-off for a PERSON SiloKit itself signed in: module-auth's phone sign-in (D52) found or
+     * created the PERSON, so only the PERSONAs remain. The PERSON's preferred locale is not read here.
+     *
+     * @param string|null $siloId as in signIn()
+     */
+    public function signInPerson(Id $personId, ?string $method = null, ?string $siloId = null): SignedIn
+    {
+        if ($personId->type !== IdType::Person) {
+            throw new \InvalidArgumentException('signInPerson takes a PERSON id.');
+        }
+        $silo = $this->silo($siloId);
+
+        return $this->onboard($personId, $silo, "person\n{$personId->value}", $method, null);
+    }
+
+    /**
+     * The integration service principal's request for a Silo, as the application's own SiloKit calls make
+     * it (Auth\PhoneSignIn resolves it into a Silo context).
+     */
+    public function integrationRequest(?string $siloId = null): AuthenticatedRequest
+    {
+        return $this->asIntegration($this->silo($siloId));
+    }
+
+    private function silo(?string $siloId): string
+    {
+        $silo = $siloId === null ? $this->siloId : SiloId::of($siloId)->value;
+        if (!isset($this->integrations[$silo])) {
+            throw new \LogicException("No integration principal is configured for {$silo} (silokit.integration_principals).");
+        }
+
+        return $silo;
+    }
+
+    /** Gives the PERSON the onboarding PERSONAs it lacks in the Silo; keys derive from $seed, so retries create each once. */
+    private function onboard(Id $personId, string $silo, string $seed, ?string $method, ?string $locale): SignedIn
+    {
         $personas = array_values(array_filter($this->directory->personas($this->asIntegration($silo), $personId),
             static fn (array $p): bool => $p['status'] === 'active'));
         $have = array_column($personas, 'role');
         foreach ($this->onboarding as $grant) {
             if (!\in_array($grant['role'], $have, true)) {
                 $personas[] = $this->directory->createPersona($this->asIntegration($silo), $personId, $grant['role'], $grant['attributes'] ?? [],
-                    self::key("persona:{$silo}:{$grant['role']}", $ref));
+                    self::key("persona:{$silo}:{$grant['role']}", $seed));
             }
         }
 
         return new SignedIn($personId, array_map(static fn (array $p): Principal => Principal::persona($personId, Id::of(IdType::Persona, $p['persona_id'])), $personas),
-            array_column($personas, 'role'), $method, $person['preferred_locale'] ?? null, $silo);
+            array_column($personas, 'role'), $method, $locale, $silo);
     }
 
     /**
@@ -123,9 +161,9 @@ final class SignInBridge
             new SecurityContext(null, null, AuthenticationAssurance::MultiFactor, RiskLevel::Low), $silo);
     }
 
-    /** Derived from the auth_ref, so every retry and every racing first sign-in uses the same key. */
-    private static function key(string $purpose, AuthRef $ref): IdempotencyKey
+    /** Derived from the auth_ref (or the PERSON), so every retry and every racing first sign-in uses the same key. */
+    private static function key(string $purpose, string $seed): IdempotencyKey
     {
-        return IdempotencyKey::of('sib-' . hash('sha256', "{$purpose}\n{$ref->provider}\n{$ref->subject}"));
+        return IdempotencyKey::of('sib-' . hash('sha256', "{$purpose}\n{$seed}"));
     }
 }

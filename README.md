@@ -16,6 +16,7 @@ PostgreSQL (see below).
 | Contract section | Here |
 | --- | --- |
 | §1 Authentication hand-off | `Auth\SignInBridge::signIn($userId, $displayName)`: auth_ref `app:<application_id>` + your stable user id (never an email or phone), PERSON found by exact match or created with the onboarding PERSONAs, every call as the integration's service principal, idempotency keys derived from the auth_ref. `signIn(..., siloId: 'SILO-ZW')` signs in to the Silo the application chooses (for example the user's country): one PERSON, PERSONAs and onboarding per Silo; `SignedIn::$siloId` says which |
+| Phone sign-in ([D52](https://github.com/Silokit/docs/blob/main/decisions.md#d52); optional) | `Auth\PhoneSignIn` over module-auth: `sendCode($phone, $audience, $channel, $siloId)`, `verify($challengeId, $code)`, `signIn($grant, …, $deviceId)`, which starts the session and onboards PERSONAs (`SignInBridge::signInPerson`), then `refresh()`, `signOut()` and `answer()` ("was it you?"). Every call is made as the Silo's integration principal. `Http\PhoneSessionStore` keeps the tokens in the server-side session, migrating its id on sign-in and sign-out. `Http\AccessTokenPrincipal` is a ready `RequestPrincipal`: a `Bearer` token or the stored one, plus the PERSONA (`X-Persona-Id` or the stored one). module-auth verifies the token, and a held, expired or forged token makes the request anonymous |
 | §2 Silo context per request | `Http\SiloContextListener` (after the firewall): your `Http\RequestPrincipal` says who is acting; `X-Silo-Id`, else your optional `Http\RequestSilo` (for example the Silo the user signed in to), else the configured Silo, goes to Core's resolver as a request; the context lives in the request only. `Http\CurrentContext::get()` for business code |
 | §3 Authorization | `Security\SiloKitVoter`: `is_granted('silokit:CONFIRM:order', $orderId)` or a `PolicySubject` with attributes and `sensitive`. Calls Core's Authorization and nothing else; no context means denied |
 | §4 Headers and errors | `X-Request-Id` / `X-Correlation-Id` kept when well formed; Core's errors become `application/problem+json` with their contract code (`Http\ProblemDetailsListener`); your own errors keep your handling |
@@ -35,7 +36,14 @@ silokit:
         enabled: true
         default_locale: en-ZA                # the application layer; a Silo may override both settings
         supported_locales: [en-ZA, zu-ZA]
+    phone_sign_in:                           # optional: needs silokit/module-auth and module-communications in Core
+        enabled: true
+        audience: client                     # the audience AccessTokenPrincipal accepts
 ```
+
+With phone sign-in, alias `SiloKit\Symfony\Http\RequestPrincipal` to `SiloKit\Symfony\Http\AccessTokenPrincipal`
+(or wrap it). Each Silo's Policy must allow the integration principal module-auth's actions, and module-communications `SEND`
+on `message`, plus `READ`/`CREATE` on `persona` for onboarding.
 
 With localization enabled, Core's runtime configuration must install `localization` and `configuration`. It
 must also give configuration `LocalizationModule::settingDefinitions('en-ZA', ['en-ZA', 'zu-ZA'])`, with the

@@ -1,0 +1,116 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SiloKit\Symfony\Tests\Unit;
+
+use PHPUnit\Framework\TestCase;
+use SiloKit\Contracts\Identifier\Id;
+use SiloKit\Contracts\Identifier\IdType;
+use SiloKit\Symfony\Auth\PhoneSignIn;
+use SiloKit\Symfony\Auth\SignInBridge;
+use SiloKit\Symfony\Http\AccessTokenPrincipal;
+use SiloKit\Symfony\Http\PhoneSessionStore;
+use SiloKit\Symfony\Tests\Doubles\FakePhoneAuthentication;
+use SiloKit\Symfony\Tests\Doubles\InMemoryPersonDirectory;
+use SiloKit\Symfony\Tests\Doubles\RecordingResolver;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Session\Session;
+use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
+
+/** Phone sign-in through module-auth (D52): the calls the bundle makes, and the request principal it gives back. */
+final class PhoneSignInTest extends TestCase
+{
+    private const ZA = 'spn_01JFVR8Z0000000000000000ZA';
+    private const ZW = 'spn_01JFVR8Z0000000000000000ZW';
+
+    private FakePhoneAuthentication $auth;
+    private RecordingResolver $resolver;
+    private InMemoryPersonDirectory $directory;
+    private PhoneSignIn $phone;
+
+    protected function setUp(): void
+    {
+        $this->auth = new FakePhoneAuthentication();
+        $this->resolver = new RecordingResolver();
+        $this->directory = new InMemoryPersonDirectory();
+        $bridge = new SignInBridge($this->directory, 'shop', self::ZA, 'SILO-ZA', [['role' => 'client']], ['SILO-ZW' => self::ZW]);
+        $this->phone = new PhoneSignIn($this->auth, $this->resolver, $bridge);
+    }
+
+    public function testACodeIsAskedForAsTheIntegrationOfTheChosenSiloBoundToTheSignIn(): void
+    {
+        $challenge = $this->phone->sendCode('+263771234567', 'client', 'web', 'SILO-ZW');
+        self::assertSame('chl_01J00000000000000000000001', $challenge['challenge_id']);
+        [$op, $caller, $request] = $this->auth->calls[0];
+        self::assertSame('issueChallenge', $op);
+        self::assertSame(self::ZW, $caller->principal->servicePrincipalId?->value, 'the ZW Silo\'s integration principal');
+        self::assertSame('SILO-ZW', $caller->siloId->value);
+        self::assertSame(['purpose' => 'sign_in', 'binding' => ['action' => 'auth.sign_in', 'channel' => 'web', 'audience' => 'client'],
+            'target' => ['phone' => '+263771234567'], 'delivery' => 'sms'], $request);
+    }
+
+    public function testSigningInOnboardsThePersonsPersonasOnceAndKeepsTokensOutOfDumps(): void
+    {
+        $grant = $this->phone->verify('chl_01J00000000000000000000001', '4821')['grant'];
+        $signIn = $this->phone->signIn($grant, 'client', 'web', 'device-1', 'ZA');
+        self::assertSame(['grant' => 'grt_x', 'audience' => 'client', 'channel' => 'web', 'device_id' => 'device-1', 'ip_country' => 'ZA'], $this->auth->calls[1][2]);
+        self::assertTrue($signIn->firstSignIn);
+        self::assertFalse($signIn->isHeld());
+        self::assertSame($this->auth->personId, $signIn->signedIn->personId->value);
+        self::assertSame(['client'], $signIn->signedIn->roles);
+        self::assertSame('SILO-ZA', $signIn->signedIn->siloId);
+        self::assertStringNotContainsString('rft_secret', print_r($signIn, true));
+
+        $again = $this->phone->signIn($grant, 'client', 'web', 'device-1');
+        self::assertSame($signIn->signedIn->as('client')?->personaId?->value, $again->signedIn->as('client')?->personaId?->value);
+        self::assertCount(1, $this->directory->personas, 'one PERSONA per role per Silo');
+
+        $this->expectException(\SiloKit\Contracts\Error\ContractViolation::class);
+        $this->phone->sendCode('+27821234567', 'client', 'web', 'not a silo');
+    }
+
+    public function testASignedInBrowserActsAsItsPersonaUntilTheTokenFailsOrTheSessionIsHeld(): void
+    {
+        $session = new Session(new MockArraySessionStorage());
+        $session->start();
+        $before = $session->getId();
+        PhoneSessionStore::store($session, $this->phone->signIn('grt_x', 'client', 'web', 'device-1'));
+        self::assertNotSame($before, $session->getId(), 'a new session id at sign-in');
+
+        $request = new Request();
+        $request->setSession($session);
+        $principals = new AccessTokenPrincipal($this->auth, 'client');
+        [$principal, $security] = $principals->principal($request);
+        self::assertSame($this->auth->personId, $principal->personId?->value);
+        self::assertSame(PhoneSessionStore::read($session)['persona'], $principal->personaId?->value);
+        self::assertSame('single_factor', $security->assurance->value);
+
+        self::assertNull((new AccessTokenPrincipal($this->auth, 'admin'))->principal($request), 'a client token is not an admin one');
+        PhoneSessionStore::rotate($session, $this->phone->refresh(PhoneSessionStore::read($session)['refresh']));
+        self::assertSame('rft_next', PhoneSessionStore::read($session)['refresh']);
+        self::assertFalse(PhoneSessionStore::actAs($session, 'marshal'), 'not a role this person has');
+        self::assertTrue(PhoneSessionStore::actAs($session, 'client'));
+
+        PhoneSessionStore::forget($session);
+        self::assertNull($principals->principal($request), 'signed out');
+
+        $this->auth->status = 'pending';
+        PhoneSessionStore::store($session, $this->phone->signIn('grt_x', 'client', 'web', 'device-2'));
+        self::assertNull($principals->principal($request), 'held until "was it you?" is answered');
+    }
+
+    public function testAnApiClientSendsItsTokenAndPersonaAndNoSessionIsStarted(): void
+    {
+        $persona = Id::generate(IdType::Persona)->value;
+        $request = new Request(server: ['HTTP_AUTHORIZATION' => 'Bearer ok:active', 'HTTP_X_PERSONA_ID' => $persona]);
+        $session = new Session(new MockArraySessionStorage());
+        $request->setSession($session);
+        [$principal] = (new AccessTokenPrincipal($this->auth, 'client'))->principal($request);
+        self::assertSame($persona, $principal->personaId?->value);
+        self::assertFalse($session->isStarted());
+        self::assertNull((new AccessTokenPrincipal($this->auth, 'client'))->principal(new Request(server: ['HTTP_AUTHORIZATION' => 'Bearer forged',
+            'HTTP_X_PERSONA_ID' => $persona])));
+        self::assertNull((new AccessTokenPrincipal($this->auth, 'client'))->principal(new Request()), 'anonymous');
+    }
+}

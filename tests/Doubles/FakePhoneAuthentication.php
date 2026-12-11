@@ -1,0 +1,139 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SiloKit\Symfony\Tests\Doubles;
+
+use SiloKit\Contracts\Authentication\PhoneAuthentication;
+use SiloKit\Contracts\Context\SiloContext;
+use SiloKit\Contracts\Error\ErrorCode;
+use SiloKit\Contracts\Error\SiloKitException;
+use SiloKit\Contracts\Identifier\Id;
+use SiloKit\Contracts\Idempotency\IdempotencyKey;
+
+/** Records calls; signs in one fixed PERSON; access tokens are "ok:<status>" or anything else (refused). */
+final class FakePhoneAuthentication implements PhoneAuthentication
+{
+    /** @var list<array{string, SiloContext, mixed}> */
+    public array $calls = [];
+    public string $personId;
+    public string $status = 'active';
+
+    public function __construct()
+    {
+        $this->personId = Id::generate(\SiloKit\Contracts\Identifier\IdType::Person)->value;
+    }
+
+    public function issueChallenge(SiloContext $caller, array $request, IdempotencyKey $key): array
+    {
+        $this->calls[] = ['issueChallenge', $caller, $request];
+
+        return ['challenge_id' => 'chl_01J00000000000000000000001', 'status' => 'issued'];
+    }
+
+    public function challenge(SiloContext $caller, string $challengeId): array
+    {
+        return [];
+    }
+
+    public function verify(SiloContext $caller, string $challengeId, string $code): array
+    {
+        $this->calls[] = ['verify', $caller, [$challengeId, $code]];
+        if ($code !== '4821') {
+            throw new SiloKitException(ErrorCode::Unauthenticated, 'Wrong code.');
+        }
+
+        return ['grant' => 'grt_x', 'purpose' => 'sign_in'];
+    }
+
+    public function consume(SiloContext $caller, string $grant, string $purpose, array $binding): array
+    {
+        return [];
+    }
+
+    public function startSession(SiloContext $caller, array $request): array
+    {
+        $this->calls[] = ['startSession', $caller, $request];
+
+        return ['first_sign_in' => true, 'session' => ['session_id' => 'ses_01J00000000000000000000001', 'person_id' => $this->personId, 'status' => $this->status],
+            'tokens' => ['access' => ['token' => "ok:{$this->status}"], 'refresh' => ['token' => 'rft_secret']]];
+    }
+
+    public function startSessionByAssertion(SiloContext $caller, array $request): array
+    {
+        return [];
+    }
+
+    public function refresh(SiloContext $caller, string $refreshToken): array
+    {
+        $this->calls[] = ['refresh', $caller, $refreshToken];
+
+        return ['access' => ['token' => 'ok:active'], 'refresh' => ['token' => 'rft_next']];
+    }
+
+    public function revoke(SiloContext $caller, string $sessionId, string $reason): array
+    {
+        $this->calls[] = ['revoke', $caller, [$sessionId, $reason]];
+
+        return [];
+    }
+
+    public function answer(SiloContext $caller, string $sessionId, bool $wasMe, string $answeredFromSessionId): array
+    {
+        return [];
+    }
+
+    public function sessions(SiloContext $caller, Id $personId): array
+    {
+        return [];
+    }
+
+    public function devices(SiloContext $caller, Id $personId): array
+    {
+        return [];
+    }
+
+    public function setRecoveryEmail(SiloContext $caller, string $grant, string $sessionId): array
+    {
+        return [];
+    }
+
+    public function startRecovery(SiloContext $caller, array $request, IdempotencyKey $key): array
+    {
+        return [];
+    }
+
+    public function recovery(SiloContext $caller, string $recoveryId): array
+    {
+        return [];
+    }
+
+    public function proveRecoveryEmail(SiloContext $caller, string $recoveryId, string $grant): array
+    {
+        return [];
+    }
+
+    public function recordRecoveryProof(SiloContext $caller, string $recoveryId, bool $accepted, string $proofKind): array
+    {
+        return [];
+    }
+
+    public function decideRecovery(SiloContext $caller, string $recoveryId, string $decision, string $reason): array
+    {
+        return [];
+    }
+
+    public function completeRecovery(SiloContext $caller, string $recoveryId, string $grant): array
+    {
+        return [];
+    }
+
+    public function verifyAccess(string $accessToken, string $audience): array
+    {
+        if (!str_starts_with($accessToken, 'ok:') || $audience !== 'client') {
+            throw new SiloKitException(ErrorCode::Unauthenticated, 'Not a valid access token.');
+        }
+
+        return ['sub' => $this->personId, 'aud' => $audience, 'sst' => substr($accessToken, 3)];
+    }
+}

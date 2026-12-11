@@ -1,0 +1,107 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SiloKit\Symfony\Auth;
+
+use SiloKit\Contracts\Authentication\PhoneAuthentication;
+use SiloKit\Contracts\Context\SiloContext;
+use SiloKit\Contracts\Context\SiloResolver;
+use SiloKit\Contracts\Identifier\Id;
+use SiloKit\Contracts\Identifier\IdType;
+use SiloKit\Contracts\Idempotency\IdempotencyKey;
+
+/**
+ * Phone sign-in for a Symfony application (D52): module-auth's challenges and sessions, called as the
+ * application's integration service principal in the Silo the person signs in to, then the PERSONA hand-off
+ * (SignInBridge::signInPerson). The application keeps the tokens (PhoneSession) and authenticates later
+ * requests with them (Http\AccessTokenPrincipal). Codes, grants and tokens are never logged here.
+ *
+ * The integration principal needs Policy for module-auth's actions (PhoneAuthentication lists them), and
+ * module-communications SEND on message, in each Silo it signs people in to.
+ */
+final class PhoneSignIn
+{
+    public function __construct(
+        private readonly PhoneAuthentication $auth,
+        private readonly SiloResolver $resolver,
+        private readonly SignInBridge $bridge,
+    ) {
+    }
+
+    /**
+     * Sends a sign-in code to a phone (E.164). Returns the challenge, contracts authentication/challenge:
+     * keep its challenge_id for verify().
+     *
+     * @return array<string, mixed>
+     * @throws \SiloKit\Contracts\Error\SiloKitException RATE_LIMITED, VALIDATION_FAILED
+     */
+    public function sendCode(#[\SensitiveParameter] string $phone, string $audience, string $channel, ?string $siloId = null,
+        string $delivery = 'sms', ?string $locale = null): array
+    {
+        $request = ['purpose' => 'sign_in', 'binding' => ['action' => 'auth.sign_in', 'channel' => $channel, 'audience' => $audience],
+            'target' => ['phone' => $phone], 'delivery' => $delivery] + ($locale === null ? [] : ['locale' => $locale]);
+
+        return $this->auth->issueChallenge($this->caller($siloId), $request, IdempotencyKey::of('psi-' . bin2hex(random_bytes(16))));
+    }
+
+    /**
+     * Checks the code. Returns the grant, contracts authentication/grant; pass its `grant` to signIn().
+     *
+     * @return array<string, mixed>
+     * @throws \SiloKit\Contracts\Error\SiloKitException UNAUTHENTICATED (wrong, expired or used), RATE_LIMITED
+     */
+    public function verify(string $challengeId, #[\SensitiveParameter] string $code, ?string $siloId = null): array
+    {
+        return $this->auth->verify($this->caller($siloId), $challengeId, $code);
+    }
+
+    /**
+     * Starts the session with a sign_in grant, then gives the PERSON its onboarding PERSONAs in the Silo.
+     *
+     * @param string $deviceId the application's opaque, stable id for this browser or app install (never stored by SiloKit)
+     * @param string|null $ipCountry ISO 3166-1 alpha-2 of the request's IP, if the application knows it
+     */
+    public function signIn(#[\SensitiveParameter] string $grant, string $audience, string $channel, string $deviceId,
+        ?string $ipCountry = null, ?string $siloId = null): PhoneSession
+    {
+        $request = ['grant' => $grant, 'audience' => $audience, 'channel' => $channel, 'device_id' => $deviceId]
+            + ($ipCountry === null ? [] : ['ip_country' => $ipCountry]);
+        $result = $this->auth->startSession($this->caller($siloId), $request);
+        $signedIn = $this->bridge->signInPerson(Id::of(IdType::Person, $result['session']['person_id']), 'phone', $siloId);
+
+        return PhoneSession::from($result, $signedIn);
+    }
+
+    /**
+     * Rotates the tokens (rule authentication.session-rotation). Presenting a refresh token that was already
+     * used revokes the session.
+     *
+     * @return array<string, mixed> contracts authentication/token-pair
+     */
+    public function refresh(#[\SensitiveParameter] string $refreshToken, ?string $siloId = null): array
+    {
+        return $this->auth->refresh($this->caller($siloId), $refreshToken);
+    }
+
+    /** Ends the session (reason `logout`). @return array<string, mixed> contracts authentication/session */
+    public function signOut(string $sessionId, ?string $siloId = null): array
+    {
+        return $this->auth->revoke($this->caller($siloId), $sessionId, 'logout');
+    }
+
+    /**
+     * "Was it you?" answered from another of the person's trusted sessions (rule authentication.new-device).
+     *
+     * @return array<string, mixed> contracts authentication/session
+     */
+    public function answer(string $sessionId, bool $wasMe, string $answeredFromSessionId, ?string $siloId = null): array
+    {
+        return $this->auth->answer($this->caller($siloId), $sessionId, $wasMe, $answeredFromSessionId);
+    }
+
+    private function caller(?string $siloId): SiloContext
+    {
+        return $this->resolver->resolve($this->bridge->integrationRequest($siloId));
+    }
+}

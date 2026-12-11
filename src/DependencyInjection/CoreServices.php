@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SiloKit\Symfony\DependencyInjection;
 
+use SiloKit\Contracts\Authentication\PhoneAuthentication;
 use SiloKit\Contracts\Context\SiloResolver;
 use SiloKit\Contracts\Identity\PersonDirectory;
 use SiloKit\Contracts\Policy\Authorization;
@@ -43,5 +44,14 @@ final class CoreServices
     public static function persons(Application $app): PersonDirectory
     {
         return $app->persons ?? throw new \LogicException('This Core has no PERSON directory.');
+    }
+
+    /** module-auth's phone sign-in (D52), booted by Core with the application's modules. */
+    public static function phone(Application $app, string $siloId): PhoneAuthentication
+    {
+        $ext = $app->facade($siloId)->extension('auth');
+        $phone = property_exists($ext, 'phone') ? $ext->phone : null;
+
+        return $phone instanceof PhoneAuthentication ? $phone : throw new \LogicException('silokit.phone_sign_in needs silokit/module-auth in Core.');
     }
 }

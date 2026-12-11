@@ -2,6 +2,17 @@
 
 ## Unreleased (0.1.0-dev)
 
+- **Phone sign-in through module-auth (D52).** The bundle can now sign people in by phone.
+  - `Auth\PhoneSignIn` sends and checks codes, starts, refreshes and ends sessions, and answers "was it you?".
+    It calls as the Silo's integration principal, then onboards PERSONAs.
+  - `Auth\PhoneSession` holds the result.
+  - `Http\PhoneSessionStore` keeps the tokens in the server-side session.
+  - `Http\AccessTokenPrincipal` is a ready `RequestPrincipal`: a Bearer token or the stored one, plus a PERSONA.
+  - `SignInBridge` adds `signInPerson($personId, …)` for a PERSON SiloKit signed in, and `integrationRequest($siloId)`.
+  - Configured by `silokit.phone_sign_in` (off by default). `PhoneAuthentication` is lazy, like Core's other services.
+  - Additive. Tested with doubles; Rankini's L2 runs it against a real Core and module-auth.
+  - The 7 localization tests need exactly ICU 71 (CLDR 41), so they are not run here.
+
 - **The application chooses the Silo** (Rankini's gap B1, within framework-integration §2.1, D42).
   `SignInBridge::signIn()` takes an optional Silo: the PERSON is one per auth_ref, and PERSONAs and onboarding
   belong to the Silo signed in to (`SignedIn::$siloId`). New optional `Http\RequestSilo`: the application's
