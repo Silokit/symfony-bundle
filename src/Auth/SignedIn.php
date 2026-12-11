@@ -7,7 +7,7 @@ namespace SiloKit\Symfony\Auth;
 use SiloKit\Contracts\Context\Principal;
 use SiloKit\Contracts\Identifier\Id;
 
-/** The PERSON a sign-in resolved to, and the PERSONAs (principals) the user may act as in the configured Silo. */
+/** The PERSON a sign-in resolved to, and the PERSONAs (principals) the user may act as in the Silo they signed in to. */
 final class SignedIn
 {
     /**
@@ -21,6 +21,8 @@ final class SignedIn
         public readonly ?string $method = null,
         /** The PERSON's preferred locale (identity 1.0.0-rc.3), for the application's Localization\PreferredLocale. */
         public readonly ?string $preferredLocale = null,
+        /** The Silo these PERSONAs belong to; ask for it on later requests (Http\RequestSilo). */
+        public readonly ?string $siloId = null,
     ) {
     }
 

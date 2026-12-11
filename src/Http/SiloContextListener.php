@@ -12,7 +12,8 @@ use Symfony\Component\HttpKernel\Event\RequestEvent;
 
 /**
  * Silo context per request (framework-integration §2). After the application's firewall, the
- * authenticated principal and the requested Silo (header, or the configured default) go to Core's
+ * authenticated principal and the requested Silo (the header, else the application's RequestSilo, else the
+ * configured default) go to Core's
  * resolver as a request, never as proof. The resulting SiloContext lives in this request's attributes
  * only: never in the session, never shared. A resolution failure ends the request with Core's error;
  * it is never retried under another Silo.
@@ -28,6 +29,7 @@ final class SiloContextListener
         private readonly RequestPrincipal $principals,
         private readonly ?string $defaultSiloId,
         private readonly string $siloHeader = 'X-Silo-Id',
+        private readonly ?RequestSilo $silos = null,
     ) {
     }
 
@@ -47,7 +49,7 @@ final class SiloContextListener
         if ($who === null) {
             return;
         }
-        $silo = $request->headers->get($this->siloHeader) ?? $this->defaultSiloId;
+        $silo = $request->headers->get($this->siloHeader) ?? $this->silos?->siloId($request) ?? $this->defaultSiloId;
         $context = $this->resolver->resolve(new AuthenticatedRequest($who[0], $requestId, $correlationId, $who[1], $silo));
         $request->attributes->set(self::ATTRIBUTE, $context);
     }

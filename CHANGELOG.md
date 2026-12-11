@@ -2,6 +2,11 @@
 
 ## Unreleased (0.1.0-dev)
 
+- **The application chooses the Silo** (Rankini's gap B1, within framework-integration §2.1, D42).
+  `SignInBridge::signIn()` takes an optional Silo: the PERSON is one per auth_ref, and PERSONAs and onboarding
+  belong to the Silo signed in to (`SignedIn::$siloId`). New optional `Http\RequestSilo`: the application's
+  choice of Silo per request, after a client's `X-Silo-Id` and before the configured default. Additive.
+
 - **Translations (D50 rule 12).** Optional `silokit.localization`:
   - `Localization\LocaleListener` (rule localization.resolve, once per request after the Silo context);
   - `ContentLanguageListener`;

@@ -31,6 +31,8 @@ final class HttpTest extends TestCase
     private ?array $who = null;
     private ?\Throwable $resolveFails = null;
 
+    private ?string $chosen = null;
+
     private function listener(): SiloContextListener
     {
         $resolver = new class($this) implements SiloResolver {
@@ -54,7 +56,35 @@ final class HttpTest extends TestCase
             }
         };
 
-        return new SiloContextListener($resolver, $principals, 'SILO-SHOP');
+        $silos = new class($this) implements \SiloKit\Symfony\Http\RequestSilo {
+            public function __construct(private readonly HttpTest $test)
+            {
+            }
+
+            public function siloId(Request $request): ?string
+            {
+                return $this->test->chosen();
+            }
+        };
+
+        return new SiloContextListener($resolver, $principals, 'SILO-SHOP', 'X-Silo-Id', $silos);
+    }
+
+    /** @internal */
+    public function chosen(): ?string
+    {
+        return $this->chosen;
+    }
+
+    public function testTheApplicationMayChooseEachRequestsSiloAndAHeaderStillComesFirst(): void
+    {
+        $this->who = [Contexts::persona(), Contexts::security()];
+        $this->chosen = 'SILO-ZW';
+        ($this->listener())(self::event(new Request()));
+        ($this->listener())(self::event(new Request(server: ['HTTP_X_SILO_ID' => 'SILO-ZA'])));
+        $this->chosen = null;
+        ($this->listener())(self::event(new Request()));
+        self::assertSame(['SILO-ZW', 'SILO-ZA', 'SILO-SHOP'], array_map(static fn ($r) => $r->requestedSiloId, $this->resolved));
     }
 
     /** @internal */

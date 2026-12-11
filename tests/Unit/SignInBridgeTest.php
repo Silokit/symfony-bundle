@@ -41,6 +41,22 @@ final class SignInBridgeTest extends TestCase
         self::assertSame(['service'], array_values(array_unique($this->directory->callers)), 'always as the integration, never as the user');
     }
 
+    public function testTheApplicationChoosesTheSignInSiloAndThePersonStaysOne(): void
+    {
+        $za = $this->bridge()->signIn('member-7', 'Thandi', null, 'SILO-ZA');
+        $zw = $this->bridge()->signIn('member-7', 'Thandi', null, 'SILO-ZW');
+        self::assertTrue($za->personId->equals($zw->personId), 'one PERSON, whatever the Silo');
+        self::assertSame(['SILO-ZA', 'SILO-ZW'], [$za->siloId, $zw->siloId]);
+        self::assertNotSame($za->as('buyer')->personaId?->value, $zw->as('buyer')->personaId?->value, 'a PERSONA per Silo');
+        self::assertSame(['SILO-ZA', 'SILO-ZW'], array_column($this->directory->personas, 'silo_id'));
+        self::assertSame($zw->as('buyer')->personaId?->value, $this->bridge()->signIn('member-7', 'Thandi', null, 'SILO-ZW')->as('buyer')->personaId?->value);
+        self::assertCount(2, $this->directory->personas, 'signing in again onboards nothing twice');
+        self::assertSame('SILO-SHOP', $this->bridge()->signIn('member-7', 'Thandi')->siloId, 'none named: the configured Silo');
+
+        $this->expectException(\SiloKit\Contracts\Error\ContractViolation::class);
+        $this->bridge()->signIn('member-7', 'Thandi', null, 'not a silo');
+    }
+
     public function testAChosenLanguageIsSavedOnThePersonAndComesBackAtSignIn(): void
     {
         $bridge = $this->bridge();

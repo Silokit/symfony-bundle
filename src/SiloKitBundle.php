@@ -22,6 +22,7 @@ use SiloKit\Symfony\DependencyInjection\CoreServices;
 use SiloKit\Symfony\Http\CurrentContext;
 use SiloKit\Symfony\Http\ProblemDetailsListener;
 use SiloKit\Symfony\Http\RequestPrincipal;
+use SiloKit\Symfony\Http\RequestSilo;
 use SiloKit\Symfony\Http\SiloContextListener;
 use SiloKit\Symfony\Localization\ContentLanguageListener;
 use SiloKit\Symfony\Localization\LocaleListener;
@@ -51,7 +52,7 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
  *     silokit:
  *         application_id: shop                 # auth_refs are app:shop
  *         integration_principal: spn_…         # the service principal directory calls run as
- *         silo_id: SILO-MY-SHOP                # sign-in Silo and the default requested Silo
+ *         silo_id: SILO-MY-SHOP                # default sign-in Silo and default requested Silo (Http\RequestSilo may choose per request)
  *         onboarding: [{ role: buyer }]        # PERSONAs a new user gets
  *         runtime_file: '%kernel.project_dir%/config/silokit/runtime.php'  # Core's runtime configuration
  *         localization:                        # optional (D50): needs module-localization and module-configuration
@@ -153,7 +154,8 @@ final class SiloKitBundle extends AbstractBundle
         ]);
         // After the firewall (priority 8), before controllers.
         $s->set(SiloContextListener::class)
-            ->args([service(SiloResolver::class), service(RequestPrincipal::class), $config['silo_id'], $config['silo_header']])
+            ->args([service(SiloResolver::class), service(RequestPrincipal::class), $config['silo_id'], $config['silo_header'],
+                service(RequestSilo::class)->nullOnInvalid()])
             ->tag('kernel.event_listener', ['event' => KernelEvents::REQUEST, 'priority' => 4]);
         $s->set(ProblemDetailsListener::class)->tag('kernel.event_listener', ['event' => KernelEvents::EXCEPTION, 'priority' => 0]);
 
