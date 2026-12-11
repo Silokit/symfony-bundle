@@ -93,11 +93,27 @@ final class FakePhoneAuthentication implements PhoneAuthentication
         return [];
     }
 
-    public function setRecoveryEmail(SiloContext $caller, string $grant, string $sessionId): array
+    public ?array $recoveryEmail = null;
+
+    public function setRecoveryEmail(SiloContext $caller, string $grant, string $sessionId, ?string $stepUpGrant = null): array
     {
-        $this->calls[] = ['setRecoveryEmail', $caller, [$grant, $sessionId]];
+        $this->calls[] = ['setRecoveryEmail', $caller, [$grant, $sessionId, $stepUpGrant]];
 
         return ['masked_email' => 't***@e***.com', 'email_fingerprint' => str_repeat('a', 64), 'verified_at' => '2026-12-11T10:00:00Z'];
+    }
+
+    public function recoveryEmail(SiloContext $caller, Id $personId): array
+    {
+        $this->calls[] = ['recoveryEmail', $caller, [$personId->value]];
+
+        return $this->recoveryEmail ?? throw new SiloKitException(ErrorCode::ResourceNotFound, 'none');
+    }
+
+    public function removeRecoveryEmail(SiloContext $caller, string $grant, string $sessionId): array
+    {
+        $this->calls[] = ['removeRecoveryEmail', $caller, [$grant, $sessionId]];
+
+        return ['removed_at' => '2026-12-11T10:05:00Z'];
     }
 
     public function startRecovery(SiloContext $caller, array $request, IdempotencyKey $key): array

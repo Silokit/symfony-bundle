@@ -2,6 +2,12 @@
 
 ## Unreleased (0.1.0-dev)
 
+- **Recovery email read, replace, remove (D54).** `PhoneSignIn::recoveryEmail($personId)` (masked, or null),
+  `sendPhoneCode($action, $sessionId)` (a `step_up` code to the session's phone, bound to the action),
+  `removeRecoveryEmail($grant, $sessionId)`, and `setRecoveryEmail(…, $stepUpGrant)` for replacing one. Needs
+  module-core-contracts `9ec0410` and module-auth `61b369d`. The application's Policy allows its integration
+  principal `READ` and `REMOVE_RECOVERY_EMAIL` on `auth_recovery_email`.
+
 - **Recovery email through phone sign-in.** `PhoneSignIn::sendRecoveryEmailCode($email, $sessionId)` sends a
   code by email (purpose `recovery`, action `auth.recovery_email.set`, bound to the session), and
   `setRecoveryEmail($grant, $sessionId)` makes the verified email the person's recovery email (module-auth

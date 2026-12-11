@@ -7,6 +7,8 @@ namespace SiloKit\Symfony\Auth;
 use SiloKit\Contracts\Authentication\PhoneAuthentication;
 use SiloKit\Contracts\Context\SiloContext;
 use SiloKit\Contracts\Context\SiloResolver;
+use SiloKit\Contracts\Error\ErrorCode;
+use SiloKit\Contracts\Error\SiloKitException;
 use SiloKit\Contracts\Identifier\Id;
 use SiloKit\Contracts\Identifier\IdType;
 use SiloKit\Contracts\Idempotency\IdempotencyKey;
@@ -117,15 +119,62 @@ final class PhoneSignIn
     }
 
     /**
-     * Makes the verified email the session's person's recovery email (operation setRecoveryEmail). Returns
-     * only the masked email: the application keeps nothing more.
+     * Makes the verified email the session's person's recovery email (operation setRecoveryEmail). Replacing
+     * one already set also needs $stepUpGrant, from sendPhoneCode('auth.recovery_email.set', …) and verify();
+     * the old email is told (D54). Returns only the masked email: the application keeps nothing more.
      *
      * @return array<string, mixed> contracts authentication/recovery-email
-     * @throws \SiloKit\Contracts\Error\SiloKitException UNAUTHENTICATED (grant not for this session), VALIDATION_FAILED (another person's email)
+     * @throws \SiloKit\Contracts\Error\SiloKitException UNAUTHENTICATED (a grant not for this session, or no step-up when replacing), VALIDATION_FAILED (another person's email)
      */
-    public function setRecoveryEmail(#[\SensitiveParameter] string $grant, string $sessionId, ?string $siloId = null): array
+    public function setRecoveryEmail(#[\SensitiveParameter] string $grant, string $sessionId, ?string $siloId = null,
+        #[\SensitiveParameter] ?string $stepUpGrant = null): array
     {
-        return $this->auth->setRecoveryEmail($this->caller($siloId), $grant, $sessionId);
+        return $this->auth->setRecoveryEmail($this->caller($siloId), $grant, $sessionId, $stepUpGrant);
+    }
+
+    /**
+     * Sends a code to the session's phone to confirm an action (purpose step_up, bound to the action and the
+     * session): `auth.recovery_email.set` to replace a recovery email, `auth.recovery_email.remove` to remove
+     * it (D54), or one of the application's own actions. Check it with verify().
+     *
+     * @return array<string, mixed> contracts authentication/challenge
+     */
+    public function sendPhoneCode(string $action, string $sessionId, ?string $siloId = null, ?string $locale = null): array
+    {
+        $request = ['purpose' => 'step_up', 'binding' => ['action' => $action, 'session_id' => $sessionId],
+            'target' => ['session_id' => $sessionId], 'delivery' => 'sms'] + ($locale === null ? [] : ['locale' => $locale]);
+
+        return $this->auth->issueChallenge($this->caller($siloId), $request, IdempotencyKey::of('psu-' . bin2hex(random_bytes(16))));
+    }
+
+    /**
+     * The person's recovery email, masked, or null when none is set (operation getRecoveryEmail).
+     *
+     * @return array<string, mixed>|null contracts authentication/recovery-email
+     */
+    public function recoveryEmail(Id $personId, ?string $siloId = null): ?array
+    {
+        try {
+            return $this->auth->recoveryEmail($this->caller($siloId), $personId);
+        } catch (SiloKitException $e) {
+            if ($e->errorCode !== ErrorCode::ResourceNotFound) {
+                throw $e;
+            }
+
+            return null;
+        }
+    }
+
+    /**
+     * Removes the recovery email with a grant from sendPhoneCode('auth.recovery_email.remove', …) and verify();
+     * the email is told, then deleted (D54).
+     *
+     * @return array{removed_at: string}
+     * @throws \SiloKit\Contracts\Error\SiloKitException UNAUTHENTICATED, RESOURCE_NOT_FOUND (none set)
+     */
+    public function removeRecoveryEmail(#[\SensitiveParameter] string $grant, string $sessionId, ?string $siloId = null): array
+    {
+        return $this->auth->removeRecoveryEmail($this->caller($siloId), $grant, $sessionId);
     }
 
     private function caller(?string $siloId): SiloContext

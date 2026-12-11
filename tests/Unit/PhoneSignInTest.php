@@ -80,7 +80,25 @@ final class PhoneSignInTest extends TestCase
         self::assertSame([self::ZW, 'SILO-ZW'], [$this->auth->calls[0][1]->principal->servicePrincipalId?->value, $this->auth->calls[0][1]->siloId->value]);
         $grant = $this->phone->verify('chl_01J00000000000000000000001', '4821', 'SILO-ZW')['grant'];
         self::assertSame('t***@e***.com', $this->phone->setRecoveryEmail($grant, 'ses_01J00000000000000000000001', 'SILO-ZW')['masked_email']);
-        self::assertSame(['grt_x', 'ses_01J00000000000000000000001'], $this->auth->calls[2][2]);
+        self::assertSame(['grt_x', 'ses_01J00000000000000000000001', null], $this->auth->calls[2][2]);
+    }
+
+    public function testReplacingOrRemovingARecoveryEmailTakesACodeToThePhone(): void
+    {
+        $ses = 'ses_01J00000000000000000000001';
+        $this->phone->sendPhoneCode('auth.recovery_email.remove', $ses, 'SILO-ZW');
+        self::assertSame(['purpose' => 'step_up', 'binding' => ['action' => 'auth.recovery_email.remove', 'session_id' => $ses],
+            'target' => ['session_id' => $ses], 'delivery' => 'sms'], $this->auth->calls[0][2]);
+        self::assertSame(['removed_at' => '2026-12-11T10:05:00Z'], $this->phone->removeRecoveryEmail('grt_y', $ses, 'SILO-ZW'));
+        self::assertSame(['grt_y', $ses], $this->auth->calls[1][2]);
+        $this->phone->setRecoveryEmail('grt_x', $ses, 'SILO-ZW', 'grt_z');
+        self::assertSame(['grt_x', $ses, 'grt_z'], $this->auth->calls[2][2], 'the step-up grant goes with the replacement');
+
+        $person = Id::of(IdType::Person, $this->auth->personId);
+        self::assertNull($this->phone->recoveryEmail($person, 'SILO-ZW'), 'none set');
+        $this->auth->recoveryEmail = ['masked_email' => 't***@e***.com', 'email_fingerprint' => 'hmac-sha256:' . str_repeat('a', 64), 'verified_at' => '2026-12-11T10:00:00Z'];
+        self::assertSame('t***@e***.com', $this->phone->recoveryEmail($person, 'SILO-ZW')['masked_email']);
+        self::assertSame(self::ZW, $this->auth->calls[4][1]->principal->servicePrincipalId?->value);
     }
 
     public function testALanguageSavedEarlierComesBackAtPhoneSignIn(): void
