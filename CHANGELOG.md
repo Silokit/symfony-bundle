@@ -2,6 +2,10 @@
 
 ## Unreleased (0.1.0-dev)
 
+- **Fixed: Silo ids in `integration_principals` lost their dashes.** Symfony's configuration turned
+  `SILO-RANKINI-ZW` into `SILO_RANKINI_ZW`, so building `SignInBridge` failed with an invalid Silo id. Found
+  by Rankini's L2, the first application to build it with another Silo configured.
+
 - **Phone sign-in through module-auth (D52).** The bundle can now sign people in by phone.
   - `Auth\PhoneSignIn` sends and checks codes, starts, refreshes and ends sessions, and answers "was it you?".
     It calls as the Silo's integration principal, then onboards PERSONAs.

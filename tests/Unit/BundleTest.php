@@ -91,6 +91,13 @@ final class BundleTest extends TestCase
         self::assertSame('translator', $c->getDefinition(SiloKitTranslator::class)->getDecoratedService()[0]);
     }
 
+    public function testSiloIdsInIntegrationPrincipalsKeepTheirDashes(): void
+    {
+        $c = self::container(['application_id' => 'shop', 'integration_principal' => 'spn_01J00000000000000000000001', 'silo_id' => 'SILO-SHOP',
+            'integration_principals' => ['SILO-SHOP-ZW' => 'spn_01J00000000000000000000002']]);
+        self::assertSame(['SILO-SHOP-ZW' => 'spn_01J00000000000000000000002'], $c->getDefinition(SignInBridge::class)->getArgument(5));
+    }
+
     public function testPhoneSignInIsWiredOnlyWhenEnabled(): void
     {
         $base = ['application_id' => 'shop', 'integration_principal' => 'spn_01J00000000000000000000001', 'silo_id' => 'SILO-SHOP'];

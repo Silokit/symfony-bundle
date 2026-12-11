@@ -83,7 +83,7 @@ final class SiloKitBundle extends AbstractBundle
                 ->scalarNode('application_id')->isRequired()->cannotBeEmpty()->end()
                 ->scalarNode('integration_principal')->isRequired()->cannotBeEmpty()->end()
                 ->scalarNode('silo_id')->isRequired()->cannotBeEmpty()->end()
-                ->arrayNode('integration_principals')->useAttributeAsKey('silo')->scalarPrototype()->end()->end()
+                ->arrayNode('integration_principals')->useAttributeAsKey('silo')->normalizeKeys(false)->scalarPrototype()->end()->end() // Silo ids keep their dashes
                 ->scalarNode('silo_header')->defaultValue('X-Silo-Id')->end()
                 ->scalarNode('runtime_file')->defaultValue('%kernel.project_dir%/config/silokit/runtime.php')->end()
                 ->arrayNode('onboarding')
