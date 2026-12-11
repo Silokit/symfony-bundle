@@ -72,6 +72,17 @@ final class PhoneSignInTest extends TestCase
         $this->phone->sendCode('+27821234567', 'client', 'web', 'not a silo');
     }
 
+    public function testARecoveryEmailIsProvedByCodeAndBoundToTheSession(): void
+    {
+        $this->phone->sendRecoveryEmailCode('thandi@example.com', 'ses_01J00000000000000000000001', 'SILO-ZW');
+        self::assertSame(['purpose' => 'recovery', 'binding' => ['action' => 'auth.recovery_email.set', 'session_id' => 'ses_01J00000000000000000000001'],
+            'target' => ['email' => 'thandi@example.com'], 'delivery' => 'email'], $this->auth->calls[0][2]);
+        self::assertSame([self::ZW, 'SILO-ZW'], [$this->auth->calls[0][1]->principal->servicePrincipalId?->value, $this->auth->calls[0][1]->siloId->value]);
+        $grant = $this->phone->verify('chl_01J00000000000000000000001', '4821', 'SILO-ZW')['grant'];
+        self::assertSame('t***@e***.com', $this->phone->setRecoveryEmail($grant, 'ses_01J00000000000000000000001', 'SILO-ZW')['masked_email']);
+        self::assertSame(['grt_x', 'ses_01J00000000000000000000001'], $this->auth->calls[2][2]);
+    }
+
     public function testALanguageSavedEarlierComesBackAtPhoneSignIn(): void
     {
         $grant = $this->phone->verify('chl_01J00000000000000000000001', '4821')['grant'];

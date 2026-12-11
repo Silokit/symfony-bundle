@@ -2,6 +2,12 @@
 
 ## Unreleased (0.1.0-dev)
 
+- **Recovery email through phone sign-in.** `PhoneSignIn::sendRecoveryEmailCode($email, $sessionId)` sends a
+  code by email (purpose `recovery`, action `auth.recovery_email.set`, bound to the session), and
+  `setRecoveryEmail($grant, $sessionId)` makes the verified email the person's recovery email (module-auth
+  `setRecoveryEmail`). The application gets only the masked email back. Its Policy must allow the
+  integration principal `SET_RECOVERY_EMAIL` on `auth_recovery_email`. Rankini (L2) uses it.
+
 - **Phone sign-in carries the PERSON's language.** `SignInBridge::signInPerson` reads the PERSON
   (`PersonDirectory::get`), so `SignedIn::$preferredLocale` holds a language saved earlier, and a PERSON
   that is not active cannot sign in, as with `signIn`. Needs module-core-contracts and module-core with `get()`.

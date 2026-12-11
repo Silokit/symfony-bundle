@@ -95,7 +95,9 @@ final class FakePhoneAuthentication implements PhoneAuthentication
 
     public function setRecoveryEmail(SiloContext $caller, string $grant, string $sessionId): array
     {
-        return [];
+        $this->calls[] = ['setRecoveryEmail', $caller, [$grant, $sessionId]];
+
+        return ['masked_email' => 't***@e***.com', 'email_fingerprint' => str_repeat('a', 64), 'verified_at' => '2026-12-11T10:00:00Z'];
     }
 
     public function startRecovery(SiloContext $caller, array $request, IdempotencyKey $key): array

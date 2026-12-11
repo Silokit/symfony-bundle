@@ -100,6 +100,34 @@ final class PhoneSignIn
         return $this->auth->answer($this->caller($siloId), $sessionId, $wasMe, $answeredFromSessionId);
     }
 
+    /**
+     * Sends a code to the email a signed-in person wants for recovery (spec v12.1.1 D52; purpose recovery,
+     * action auth.recovery_email.set, bound to their session). Check it with verify(), then pass the grant to
+     * setRecoveryEmail().
+     *
+     * @return array<string, mixed> contracts authentication/challenge
+     * @throws \SiloKit\Contracts\Error\SiloKitException RATE_LIMITED, VALIDATION_FAILED
+     */
+    public function sendRecoveryEmailCode(#[\SensitiveParameter] string $email, string $sessionId, ?string $siloId = null, ?string $locale = null): array
+    {
+        $request = ['purpose' => 'recovery', 'binding' => ['action' => 'auth.recovery_email.set', 'session_id' => $sessionId],
+            'target' => ['email' => $email], 'delivery' => 'email'] + ($locale === null ? [] : ['locale' => $locale]);
+
+        return $this->auth->issueChallenge($this->caller($siloId), $request, IdempotencyKey::of('pre-' . bin2hex(random_bytes(16))));
+    }
+
+    /**
+     * Makes the verified email the session's person's recovery email (operation setRecoveryEmail). Returns
+     * only the masked email: the application keeps nothing more.
+     *
+     * @return array<string, mixed> contracts authentication/recovery-email
+     * @throws \SiloKit\Contracts\Error\SiloKitException UNAUTHENTICATED (grant not for this session), VALIDATION_FAILED (another person's email)
+     */
+    public function setRecoveryEmail(#[\SensitiveParameter] string $grant, string $sessionId, ?string $siloId = null): array
+    {
+        return $this->auth->setRecoveryEmail($this->caller($siloId), $grant, $sessionId);
+    }
+
     private function caller(?string $siloId): SiloContext
     {
         return $this->resolver->resolve($this->bridge->integrationRequest($siloId));
