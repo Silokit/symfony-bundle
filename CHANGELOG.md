@@ -2,6 +2,12 @@
 
 ## Unreleased (0.1.0-dev)
 
+- **An application's own codes (D52).** `PhoneSignIn::sendCodeTo($personId, $purpose, $binding)` sends a code for
+  one of the application's purposes (`<application>:<name>`) to a PERSON's phone by SMS; `consumeGrant($grant,
+  $purpose, $binding)` spends the grant from `verify()` once, for that binding only. The integration principal
+  needs Policy ISSUE_CHALLENGE on `auth_challenge` and CONSUME_GRANT on `auth_grant` (condition on `purpose`).
+  First user: Rankini's handshake codes (`rankini:handshake`).
+
 - **Recovery email read, replace, remove (D54).** `PhoneSignIn::recoveryEmail($personId)` (masked, or null),
   `sendPhoneCode($action, $sessionId)` (a `step_up` code to the session's phone, bound to the action),
   `removeRecoveryEmail($grant, $sessionId)`, and `setRecoveryEmail(…, $stepUpGrant)` for replacing one. Needs

@@ -48,7 +48,9 @@ final class FakePhoneAuthentication implements PhoneAuthentication
 
     public function consume(SiloContext $caller, string $grant, string $purpose, array $binding): array
     {
-        return [];
+        $this->calls[] = ['consume', $caller, [$grant, $purpose, $binding]];
+
+        return ['purpose' => $purpose, 'binding_digest' => 'sha256:' . str_repeat('b', 64), 'consumed_at' => '2026-12-11T10:06:00Z'];
     }
 
     public function startSession(SiloContext $caller, array $request): array

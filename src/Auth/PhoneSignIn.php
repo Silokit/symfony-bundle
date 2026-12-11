@@ -148,6 +148,36 @@ final class PhoneSignIn
     }
 
     /**
+     * Sends a code for one of the application's own purposes (`<application>:<name>`, D52) to a PERSON's phone by
+     * SMS, bound to what it confirms (an action of the application's, and the resource, amount or scope it is
+     * for). Check it with verify(), then spend the grant with consumeGrant() and the same binding.
+     *
+     * @param array<string, mixed> $binding contracts authentication/binding
+     * @return array<string, mixed> contracts authentication/challenge
+     * @throws SiloKitException RATE_LIMITED, RESOURCE_NOT_FOUND (the PERSON has no phone), VALIDATION_FAILED
+     */
+    public function sendCodeTo(Id $personId, string $purpose, array $binding, ?string $siloId = null, ?string $locale = null): array
+    {
+        $request = ['purpose' => $purpose, 'binding' => $binding, 'target' => ['person_id' => $personId->value], 'delivery' => 'sms']
+            + ($locale === null ? [] : ['locale' => $locale]);
+
+        return $this->auth->issueChallenge($this->caller($siloId), $request, IdempotencyKey::of('pap-' . bin2hex(random_bytes(16))));
+    }
+
+    /**
+     * Spends a grant from verify() for the purpose and binding it was issued for (operation consumeGrant). A
+     * grant is spent once: a second call, another purpose or a changed binding is refused.
+     *
+     * @param array<string, mixed> $binding
+     * @return array<string, mixed> purpose, binding_digest, consumed_at
+     * @throws SiloKitException UNAUTHENTICATED (wrong, spent or expired grant), VALIDATION_FAILED
+     */
+    public function consumeGrant(#[\SensitiveParameter] string $grant, string $purpose, array $binding, ?string $siloId = null): array
+    {
+        return $this->auth->consume($this->caller($siloId), $grant, $purpose, $binding);
+    }
+
+    /**
      * The person's recovery email, masked, or null when none is set (operation getRecoveryEmail).
      *
      * @return array<string, mixed>|null contracts authentication/recovery-email

@@ -101,6 +101,20 @@ final class PhoneSignInTest extends TestCase
         self::assertSame(self::ZW, $this->auth->calls[4][1]->principal->servicePrincipalId?->value);
     }
 
+    public function testAnApplicationsOwnCodeGoesToAPersonsPhoneAndItsGrantIsSpentWithTheSameBinding(): void
+    {
+        $person = Id::of(IdType::Person, $this->auth->personId);
+        $binding = ['action' => 'shop.handshake.confirm', 'resource_ref' => 'order:ORD-1001', 'amount' => ['amount' => '7500', 'currency' => 'ZAR']];
+        $this->phone->sendCodeTo($person, 'shop:handshake', $binding, 'SILO-ZW', 'en-ZW');
+        self::assertSame(['purpose' => 'shop:handshake', 'binding' => $binding, 'target' => ['person_id' => $this->auth->personId], 'delivery' => 'sms',
+            'locale' => 'en-ZW'], $this->auth->calls[0][2]);
+        self::assertSame(self::ZW, $this->auth->calls[0][1]->principal->servicePrincipalId?->value);
+
+        self::assertSame('shop:handshake', $this->phone->consumeGrant('grt_h', 'shop:handshake', $binding, 'SILO-ZW')['purpose']);
+        self::assertSame(['consume', ['grt_h', 'shop:handshake', $binding]], [$this->auth->calls[1][0], $this->auth->calls[1][2]]);
+        self::assertSame('SILO-ZW', $this->auth->calls[1][1]->siloId->value);
+    }
+
     public function testALanguageSavedEarlierComesBackAtPhoneSignIn(): void
     {
         $grant = $this->phone->verify('chl_01J00000000000000000000001', '4821')['grant'];
