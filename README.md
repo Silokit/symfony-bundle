@@ -45,6 +45,13 @@ Keep event order: route `SiloKitEventMessage` to one transport consumed by one w
 
 ## Not done yet
 
+- **First run in a Symfony kernel against a real Core** (11 Dec 2026): Rankini's kernel with this bundle, Core
+  and module-configuration on PostgreSQL 16 (Rankini `tests/Integration/SiloKitTest`). Core boots lazily,
+  resolves service-principal contexts per Silo, and enforces Policy and Silo isolation. Sign-in
+  (`SignInBridge` against `PgPersonDirectory`) and the request listener with a signed-in user have not run
+  there yet; they come with Rankini's sign-in.
+- Configuration values such as `integration_principal` are checked when the container is built, so they
+  cannot be `%env()%` placeholders yet.
 - Translations have been tested only with doubles and a booted `module-localization`. They have not run
   inside a Symfony kernel, and not against a real Core with module-configuration on PostgreSQL. Core's error
   titles are not localized yet (rule localization.errors).
