@@ -42,11 +42,13 @@ final class BundleTest extends TestCase
     {
         $c = self::container(['application_id' => 'shop', 'integration_principal' => 'spn_01J00000000000000000000001', 'silo_id' => 'SILO-SHOP',
             'onboarding' => [['role' => 'buyer']]]);
-        foreach ([PersonDirectory::class, SignInBridge::class, SiloContextListener::class, ProblemDetailsListener::class, SiloKitVoter::class] as $id) {
+        foreach ([PersonDirectory::class, SignInBridge::class, SiloContextListener::class, ProblemDetailsListener::class, SiloKitVoter::class,
+            \SiloKit\Contracts\Database\SiloWork::class] as $id) {
             self::assertTrue($c->hasDefinition($id), $id);
         }
         self::assertSame([['event' => 'kernel.request', 'priority' => 4]], $c->getDefinition(SiloContextListener::class)->getTag('kernel.event_listener'));
         self::assertTrue($c->getDefinition(SiloKitVoter::class)->hasTag('security.voter'));
+        self::assertTrue($c->getDefinition(\SiloKit\Contracts\Database\SiloWork::class)->isLazy(), 'Core boots on first use');
     }
 
     public function testCoreBootsOnlyWhenARequestNeedsIt(): void

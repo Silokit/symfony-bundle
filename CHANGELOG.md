@@ -2,6 +2,10 @@
 
 ## Unreleased (0.1.0-dev)
 
+- **Application tables (D53).** `SiloKit\Contracts\Database\SiloWork` is a service: Core's Silo unit of work
+  (`Application::work()`), lazy like the others. The application's own SQL runs inside it with a resolved
+  context (framework-integration §8). Needs module-core `90ddb1e`.
+
 - **Fixed: Silo ids in `integration_principals` lost their dashes.** Symfony's configuration turned
   `SILO-RANKINI-ZW` into `SILO_RANKINI_ZW`, so building `SignInBridge` failed with an invalid Silo id. Found
   by Rankini's L2, the first application to build it with another Silo configured.

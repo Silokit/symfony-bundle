@@ -7,6 +7,7 @@ namespace SiloKit\Symfony;
 use SiloKit\Contracts\Authentication\PhoneAuthentication;
 use SiloKit\Contracts\Configuration\Settings;
 use SiloKit\Contracts\Context\SiloResolver;
+use SiloKit\Contracts\Database\SiloWork;
 use SiloKit\Contracts\Identifier\Id;
 use SiloKit\Contracts\Identifier\IdType;
 use SiloKit\Contracts\Identity\PersonDirectory;
@@ -68,6 +69,10 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
  *         phone_sign_in:                       # optional (D52): needs module-auth (and module-communications) in Core
  *             enabled: true
  *             audience: client                 # the audience Http\AccessTokenPrincipal accepts tokens for
+ *
+ * Application tables (D53; framework-integration §8): `SiloKit\Contracts\Database\SiloWork` is Core's Silo unit of
+ * work. Run the application's own SQL inside `run($context, fn (WorkTransaction $tx) => …)`; its rows commit with
+ * the audit records and outbox events of the same unit.
  *
  * The application implements Http\RequestPrincipal (who is acting on a request), or aliases it to
  * Http\AccessTokenPrincipal when it signs people in by phone, and registers it as a service; credentials stay in the runtime file's environment or vault, never in this configuration.
@@ -165,6 +170,8 @@ final class SiloKitBundle extends AbstractBundle
         $s->set(SiloResolver::class)->factory([CoreServices::class, 'resolver'])->args([service('silokit.application')])->lazy();
         $s->set(Authorization::class)->factory([CoreServices::class, 'authorization'])->args([service('silokit.application')])->lazy();
         $s->set(PersonDirectory::class)->factory([CoreServices::class, 'persons'])->args([service('silokit.application')])->lazy();
+        // The application's own tables (D53): Core's Silo unit of work, run with a resolved SiloContext.
+        $s->set(SiloWork::class)->factory([CoreServices::class, 'work'])->args([service('silokit.application')])->lazy();
 
         $s->set(CurrentContext::class)->args([service('request_stack')]);
         $s->set(SignInBridge::class)->args([
