@@ -7,6 +7,7 @@ namespace SiloKit\Symfony\Tests\Unit;
 use PHPUnit\Framework\TestCase;
 use SiloKit\Contracts\Configuration\Settings;
 use SiloKit\Contracts\Context\SiloContext;
+use SiloKit\Contracts\Database\WorkTransaction;
 use SiloKit\Contracts\Idempotency\IdempotencyKey;
 use SiloKit\Contracts\Module\Services;
 use SiloKit\Localization\IcuTranslator;
@@ -244,6 +245,8 @@ final class LocalizationTest extends TestCase
             public function versions(SiloContext $context, string $key, ?string $scope = null): array { throw new \LogicException(); }
             public function set(SiloContext $context, array $request, IdempotencyKey $key): array { throw new \LogicException(); }
             public function clear(SiloContext $context, array $request, IdempotencyKey $key): array { throw new \LogicException(); }
+            public function setIn(WorkTransaction $tx, SiloContext $context, array $request, IdempotencyKey $key): array { throw new \LogicException(); }
+            public function clearIn(WorkTransaction $tx, SiloContext $context, array $request, IdempotencyKey $key): array { throw new \LogicException(); }
             public function rollback(SiloContext $context, array $request, IdempotencyKey $key): array { throw new \LogicException(); }
             public function overrides(SiloContext $context, string $key): array { throw new \LogicException(); }
         };
