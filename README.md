@@ -17,6 +17,7 @@ PostgreSQL (see below).
 | --- | --- |
 | §1 Authentication hand-off | `Auth\SignInBridge::signIn($userId, $displayName)`: auth_ref `app:<application_id>` + your stable user id (never an email or phone), PERSON found by exact match or created with the onboarding PERSONAs, every call as the integration's service principal, idempotency keys derived from the auth_ref. `signIn(..., siloId: 'SILO-ZW')` signs in to the Silo the application chooses (for example the user's country): one PERSON, PERSONAs and onboarding per Silo; `SignedIn::$siloId` says which |
 | Phone sign-in ([D52](https://github.com/Silokit/docs/blob/main/decisions.md#d52); optional) | `Auth\PhoneSignIn` over module-auth: `sendCode($phone, $audience, $channel, $siloId)`, `verify($challengeId, $code)`, `signIn($grant, …, $deviceId)`, which starts the session and onboards PERSONAs (`SignInBridge::signInPerson`), then `refresh()`, `signOut()` and `answer()` ("was it you?"). Every call is made as the Silo's integration principal. `Http\PhoneSessionStore` keeps the tokens in the server-side session, migrating its id on sign-in and sign-out. `Http\AccessTokenPrincipal` is a ready `RequestPrincipal`: a `Bearer` token or the stored one, plus the PERSONA (`X-Persona-Id` or the stored one). module-auth verifies the token, and a held, expired or forged token makes the request anonymous |
+| WhatsApp in ([D60](https://github.com/Silokit/docs/blob/main/decisions.md#d60); optional) | `Channels\WebhookController`: an invokable controller for `/webhooks/channels/{connectionId}` (GET for Meta's handshake, POST for messages); you add the route. It passes the exact body, the provider's field names and lowercase headers to module-channels as the integration principal of the Silo that owns the connection (`channels.connections`), and answers what module-channels answers. `Channels\InboundWorker::handOnDue()` hands stored messages to your `SiloKit\Contracts\Channels\InboundHandler` (one sender at a time; throwing retries), and `purgeClosed()`. In the handler, `PhoneSignIn::signInByAssertion($handoff->assertion, $audience, $deviceId, $siloId)` signs the sender in. Replies go through module-communications' channel `whatsapp` |
 | §8 Application tables ([D53](https://github.com/Silokit/docs/blob/main/decisions.md#d53)) | `SiloKit\Contracts\Database\SiloWork`: Core's Silo unit of work. `run($context, fn (WorkTransaction $tx) => …)` sets the Silo, reads Policy and commits the application's rows with its audit records and outbox events. `runIdempotent($context, 'app:<id>:<name>', $key, $request, fn (WorkTransaction $tx) => [...])` does the same with the Silo's idempotency record in that transaction ([D55](https://github.com/Silokit/docs/blob/main/decisions.md#d55)): a duplicate key replays the stored result, a changed request is `IDEMPOTENCY_CONFLICT`, a failed attempt leaves no record. Migrations: `Operations::migrateApplication()` with `application.id` and `application.migrations` in `silokit.yaml` |
 | §2 Silo context per request | `Http\SiloContextListener` (after the firewall): your `Http\RequestPrincipal` says who is acting; `X-Silo-Id`, else your optional `Http\RequestSilo` (for example the Silo the user signed in to), else the configured Silo, goes to Core's resolver as a request; the context lives in the request only. `Http\CurrentContext::get()` for business code |
 | §3 Authorization | `Security\SiloKitVoter`: `is_granted('silokit:CONFIRM:order', $orderId)` or a `PolicySubject` with attributes and `sensitive`. Calls Core's Authorization and nothing else; no context means denied |
@@ -40,7 +41,23 @@ silokit:
     phone_sign_in:                           # optional: needs silokit/module-auth and module-communications in Core
         enabled: true
         audience: client                     # the audience AccessTokenPrincipal accepts
+    channels:                                # optional: needs silokit/module-channels and module-communications in Core
+        enabled: true
+        connections: { chn_01J...: SILO-MY-SHOP }   # each WhatsApp connection and the Silo that owns it
 ```
+
+```yaml
+# config/routes/silokit.yaml (with channels): no session, CSRF or same-origin check on this path; the provider's signature is the proof
+silokit_channels_webhook:
+    path: /webhooks/channels/{connectionId}
+    controller: SiloKit\Symfony\Channels\WebhookController
+    methods: [GET, POST]
+```
+
+With channels, alias `SiloKit\Contracts\Channels\InboundHandler` to your handler and call `InboundWorker::handOnDue()`
+from a scheduler or a console loop. In the Silo that owns a connection, Policy must allow the integration principal
+`RECEIVE_WEBHOOK`, `HAND_ON` and `PURGE` (module-channels); to sign senders in, module-auth's
+`assertion_principals.whatsapp` must be the integration principal of the Silo they sign in to.
 
 With phone sign-in, alias `SiloKit\Symfony\Http\RequestPrincipal` to `SiloKit\Symfony\Http\AccessTokenPrincipal`
 (or wrap it). Each Silo's Policy must allow the integration principal module-auth's actions, and module-communications `SEND`

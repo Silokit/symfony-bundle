@@ -2,6 +2,14 @@
 
 ## Unreleased (0.1.0-dev)
 
+- **WhatsApp in (D60 W10 step 6).** `silokit.channels` (optional; `connections`: connection id ⇒ owning Silo, checked
+  at boot). `Channels\WebhookController` (invokable, public; the application routes `/webhooks/channels/{connectionId}`)
+  hands the provider's request to module-channels' `receive()` as the owning Silo's integration principal, keeping
+  the raw body, dotted query names and the form's own names; an unknown connection is 404. `Channels\InboundWorker`
+  runs `handOnDue()` and `purgeClosed()` in every owning Silo with the application's `InboundHandler`.
+  `PhoneSignIn::signInByAssertion()` starts a session from a D52 A7 channel assertion. Tested with doubles
+  (`ChannelsTest`, 6 tests); not yet run against module-channels in a kernel.
+
 - **An application's own codes (D52).** `PhoneSignIn::sendCodeTo($personId, $purpose, $binding)` sends a code for
   one of the application's purposes (`<application>:<name>`) to a PERSON's phone by SMS; `consumeGrant($grant,
   $purpose, $binding)` spends the grant from `verify()` once, for that binding only. The integration principal

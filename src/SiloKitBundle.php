@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace SiloKit\Symfony;
 
 use SiloKit\Contracts\Authentication\PhoneAuthentication;
+use SiloKit\Contracts\Channels\Channels;
+use SiloKit\Contracts\Channels\InboundHandler;
 use SiloKit\Contracts\Configuration\Settings;
 use SiloKit\Contracts\Context\SiloResolver;
 use SiloKit\Contracts\Database\SiloWork;
@@ -21,6 +23,9 @@ use SiloKit\Localization\IcuTranslator;
 use SiloKit\Localization\LocalizationModule;
 use SiloKit\Symfony\Auth\PhoneSignIn;
 use SiloKit\Symfony\Auth\SignInBridge;
+use SiloKit\Symfony\Channels\ChannelServices;
+use SiloKit\Symfony\Channels\InboundWorker;
+use SiloKit\Symfony\Channels\WebhookController;
 use SiloKit\Symfony\DependencyInjection\CoreServices;
 use SiloKit\Symfony\Http\AccessTokenPrincipal;
 use SiloKit\Symfony\Http\CurrentContext;
@@ -69,6 +74,9 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
  *         phone_sign_in:                       # optional (D52): needs module-auth (and module-communications) in Core
  *             enabled: true
  *             audience: client                 # the audience Http\AccessTokenPrincipal accepts tokens for
+ *         channels:                            # optional (D60): needs module-channels (and module-communications) in Core
+ *             enabled: true
+ *             connections: { chn_…: SILO-PLATFORM }   # each WhatsApp connection and the Silo that owns it
  *
  * Application tables (D53; framework-integration §8): `SiloKit\Contracts\Database\SiloWork` is Core's Silo unit of
  * work. Run the application's own SQL inside `run($context, fn (WorkTransaction $tx) => …)`; its rows commit with
@@ -103,6 +111,12 @@ final class SiloKitBundle extends AbstractBundle
                     ->canBeEnabled()
                     ->children()
                         ->scalarNode('audience')->defaultValue('client')->end()
+                    ->end()
+                ->end()
+                ->arrayNode('channels')
+                    ->canBeEnabled()
+                    ->children()
+                        ->arrayNode('connections')->useAttributeAsKey('connection')->normalizeKeys(false)->scalarPrototype()->end()->end()
                     ->end()
                 ->end()
                 ->arrayNode('localization')
@@ -153,6 +167,31 @@ final class SiloKitBundle extends AbstractBundle
         }
     }
 
+    /**
+     * WhatsApp in (D60): the provider webhook as an invokable controller (the application routes it; see
+     * Channels\WebhookController) and Channels\InboundWorker, which hands messages to the application's service
+     * aliased to SiloKit\Contracts\Channels\InboundHandler. Both act as the integration principal of the Silo that
+     * owns the connection, which needs Policy for RECEIVE_WEBHOOK, HAND_ON and PURGE there. Sending replies is
+     * module-communications' channel `whatsapp`; signing the sender in is PhoneSignIn::signInByAssertion().
+     *
+     * @param array<string, string> $connections connection id => Silo id
+     */
+    private static function channels(array $connections, string $siloId, ServicesConfigurator $s): void
+    {
+        foreach ($connections as $connection => $silo) {
+            Id::of(IdType::Connection, (string) $connection); // fails at boot, not mid-request
+            if (!\is_string($silo) || $silo === '') {
+                throw new \InvalidArgumentException('silokit.channels.connections maps a connection id to the Silo that owns it.');
+            }
+        }
+        $s->set(Channels::class)->factory([ChannelServices::class, 'channels'])->args([service('silokit.application'), $siloId])->lazy();
+        $s->set(WebhookController::class)
+            ->args([service(Channels::class), service(SiloResolver::class), service(SignInBridge::class), $connections])
+            ->public()->tag('controller.service_arguments');
+        $s->set(InboundWorker::class)
+            ->args([service(Channels::class), service(SiloResolver::class), service(SignInBridge::class), service(InboundHandler::class), $connections]);
+    }
+
     /** @param array<string, mixed> $config */
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
@@ -191,6 +230,9 @@ final class SiloKitBundle extends AbstractBundle
             $s->set(PhoneAuthentication::class)->factory([CoreServices::class, 'phone'])->args([service('silokit.application'), $config['silo_id']])->lazy();
             $s->set(PhoneSignIn::class)->args([service(PhoneAuthentication::class), service(SiloResolver::class), service(SignInBridge::class)]);
             $s->set(AccessTokenPrincipal::class)->args([service(PhoneAuthentication::class), $config['phone_sign_in']['audience']]);
+        }
+        if ($config['channels']['enabled']) {
+            self::channels($config['channels']['connections'], $config['silo_id'], $s);
         }
         if ($config['localization']['enabled']) {
             self::localization($config['localization'], $config['silo_id'], $s);

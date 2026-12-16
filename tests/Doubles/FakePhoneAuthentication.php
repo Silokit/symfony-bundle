@@ -63,7 +63,10 @@ final class FakePhoneAuthentication implements PhoneAuthentication
 
     public function startSessionByAssertion(SiloContext $caller, array $request): array
     {
-        return [];
+        $this->calls[] = ['startSessionByAssertion', $caller, $request];
+
+        return ['first_sign_in' => false, 'session' => ['session_id' => 'ses_01J00000000000000000000002', 'person_id' => $this->personId, 'status' => $this->status],
+            'tokens' => ['access' => ['token' => "ok:{$this->status}"], 'refresh' => ['token' => 'rft_secret']]];
     }
 
     public function refresh(SiloContext $caller, string $refreshToken): array

@@ -76,6 +76,24 @@ final class PhoneSignIn
     }
 
     /**
+     * Signs in the sender of a verified WhatsApp message (D52 A7, D60 W5): `$assertion` is the handoff's
+     * (InboundHandoff::$assertion), issued by module-channels moments ago. module-auth accepts it only from the
+     * service principal configured as `auth.assertion_principals.<channel>`, so make that this Silo's integration
+     * principal, and only while `asserted_at` is fresh, so call this in the handler, not later. The first message from
+     * a phone creates the PERSON, as a first SMS sign-in would.
+     *
+     * @param array{channel: string, phone: string, asserted_at: string, provider_message_ref: string} $assertion
+     * @throws \SiloKit\Contracts\Error\SiloKitException UNAUTHENTICATED (stale or not from the assertion principal), VALIDATION_FAILED
+     */
+    public function signInByAssertion(#[\SensitiveParameter] array $assertion, string $audience, string $deviceId, ?string $siloId = null): PhoneSession
+    {
+        $result = $this->auth->startSessionByAssertion($this->caller($siloId), ['assertion' => $assertion, 'audience' => $audience, 'device_id' => $deviceId]);
+        $signedIn = $this->bridge->signInPerson(Id::of(IdType::Person, $result['session']['person_id']), 'phone', $siloId);
+
+        return PhoneSession::from($result, $signedIn);
+    }
+
+    /**
      * Rotates the tokens (rule authentication.session-rotation). Presenting a refresh token that was already
      * used revokes the session.
      *
