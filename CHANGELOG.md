@@ -8,7 +8,8 @@
   the raw body, dotted query names and the form's own names; an unknown connection is 404. `Channels\InboundWorker`
   runs `handOnDue()` and `purgeClosed()` in every owning Silo with the application's `InboundHandler`.
   `PhoneSignIn::signInByAssertion()` starts a session from a D52 A7 channel assertion. Tested with doubles
-  (`ChannelsTest`, 6 tests); not yet run against module-channels in a kernel.
+  (`ChannelsTest`, 7 tests), and run in Rankini's kernel against module-channels, communications and module-auth on
+  PostgreSQL (Rankini `47c276f`, `WhatsAppBotTest`, 16 Dec 2026).
 
 - **An application's own codes (D52).** `PhoneSignIn::sendCodeTo($personId, $purpose, $binding)` sends a code for
   one of the application's purposes (`<application>:<name>`) to a PERSON's phone by SMS; `consumeGrant($grant,
