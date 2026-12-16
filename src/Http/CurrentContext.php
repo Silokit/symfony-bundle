@@ -25,6 +25,18 @@ final class CurrentContext
             : throw new SiloKitException(ErrorCode::SiloContextUnverified, 'This request has no verified Silo context.');
     }
 
+    /**
+     * The current context for an action the signed-in person confirmed after the application's AI assistant proposed
+     * it (D64, rule policy.initiated-via): Policy and audit see `security.initiated_via: assistant`. Call it only in
+     * the code path that runs a confirmed assistant proposal, never because of anything the client sent.
+     *
+     * @throws SiloKitException SILO_CONTEXT_UNVERIFIED when this request has none
+     */
+    public function forAssistant(): SiloContext
+    {
+        return $this->get()->viaAssistant();
+    }
+
     public function has(): bool
     {
         return $this->requests->getMainRequest()?->attributes->get(SiloContextListener::ATTRIBUTE) instanceof SiloContext;

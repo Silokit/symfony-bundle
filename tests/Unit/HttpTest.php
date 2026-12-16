@@ -143,6 +143,9 @@ final class HttpTest extends TestCase
         $stack = new RequestStack();
         $stack->push($request);
         self::assertSame('SILO-OTHER', (new CurrentContext($stack))->get()->siloId->value);
+        $assistant = (new CurrentContext($stack))->forAssistant();
+        self::assertSame(['SILO-OTHER', 'assistant'], [$assistant->siloId->value, $assistant->security->initiatedVia->value], 'D64');
+        self::assertSame('direct', (new CurrentContext($stack))->get()->security->initiatedVia->value, 'the request keeps its own context');
 
         $default = new Request();
         ($this->listener())(self::event($default));

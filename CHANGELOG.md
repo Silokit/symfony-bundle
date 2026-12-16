@@ -2,6 +2,11 @@
 
 ## Unreleased (0.1.0-dev)
 
+- **Assistant-initiated actions (D64).** `CurrentContext::forAssistant()`: the current request's context marked
+  `initiated_via: assistant`, for the code path that runs an action the signed-in person confirmed after the
+  application's AI assistant proposed it. Policy rules can test `security.initiated_via`; audit records it. Needs
+  module-core-contracts `dc7cf32` and module-core `6cea66c`.
+
 - **WhatsApp in (D60 W10 step 6).** `silokit.channels` (optional; `silo`: the Silo that owns the connections, which are
   made at runtime; `connections`: connection id ⇒ another owning Silo, checked at boot). `Channels\WebhookController` (invokable, public; the application routes `/webhooks/channels/{connectionId}`)
   hands the provider's request to module-channels' `receive()` as the owning Silo's integration principal, keeping
