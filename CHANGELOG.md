@@ -2,8 +2,8 @@
 
 ## Unreleased (0.1.0-dev)
 
-- **WhatsApp in (D60 W10 step 6).** `silokit.channels` (optional; `connections`: connection id ⇒ owning Silo, checked
-  at boot). `Channels\WebhookController` (invokable, public; the application routes `/webhooks/channels/{connectionId}`)
+- **WhatsApp in (D60 W10 step 6).** `silokit.channels` (optional; `silo`: the Silo that owns the connections, which are
+  made at runtime; `connections`: connection id ⇒ another owning Silo, checked at boot). `Channels\WebhookController` (invokable, public; the application routes `/webhooks/channels/{connectionId}`)
   hands the provider's request to module-channels' `receive()` as the owning Silo's integration principal, keeping
   the raw body, dotted query names and the form's own names; an unknown connection is 404. `Channels\InboundWorker`
   runs `handOnDue()` and `purgeClosed()` in every owning Silo with the application's `InboundHandler`.

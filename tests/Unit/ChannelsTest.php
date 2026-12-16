@@ -80,6 +80,24 @@ final class ChannelsTest extends TestCase
         self::assertSame(400, ($this->webhook)(Request::create('/x', 'POST', [], [], [], [], '{}'), self::META)->getStatusCode());
     }
 
+    public function testWithAnOwningSiloEveryConnectionGoesThere(): void
+    {
+        $webhook = new WebhookController($this->channels, $this->resolver, $this->bridge, [self::TWILIO => 'SILO-ZW'], 'SILO-PLATFORM');
+        $made = 'chn_01JFVR8Z0000000000000NEW00';
+        ($webhook)(Request::create('/x', 'POST', [], [], [], [], '{}'), $made);
+        ($webhook)(Request::create('/x', 'POST', [], [], [], [], '{}'), self::TWILIO);
+        self::assertSame([[$made, 'SILO-PLATFORM'], [self::TWILIO, 'SILO-ZW']],
+            array_map(static fn (array $c): array => [$c[2]->value, $c[1]->siloId->value], $this->channels->calls));
+        self::assertSame(404, ($webhook)(Request::create('/x', 'POST'), 'chn_bad')->getStatusCode());
+
+        $worker = new InboundWorker($this->channels, $this->resolver, $this->bridge, new class () implements InboundHandler {
+            public function handle(InboundHandoff $handoff): void
+            {
+            }
+        }, [], 'SILO-PLATFORM');
+        self::assertSame(2, $worker->handOnDue());
+    }
+
     public function testTheWorkerHandsOnInEverySiloThatOwnsAConnection(): void
     {
         $handler = new class () implements InboundHandler {
@@ -120,6 +138,14 @@ final class ChannelsTest extends TestCase
         self::assertSame([self::META => 'SILO-PLATFORM'], $c->getDefinition(WebhookController::class)->getArgument(3), 'connection ids keep their underscores');
         self::assertTrue($c->getDefinition(\SiloKit\Contracts\Channels\Channels::class)->isLazy());
         self::assertTrue($c->hasDefinition(InboundWorker::class));
+        self::assertSame('SILO-PLATFORM', self::container($base + ['channels' => ['enabled' => true, 'silo' => 'SILO-PLATFORM']])
+            ->getDefinition(WebhookController::class)->getArgument(4));
+        try {
+            self::container($base + ['channels' => ['enabled' => true]]);
+            self::fail('No Silo owns the connections.');
+        } catch (\InvalidArgumentException) {
+            $this->addToAssertionCount(1);
+        }
         $this->expectException(\SiloKit\Contracts\Error\SiloKitException::class);
         self::container($base + ['channels' => ['enabled' => true, 'connections' => ['chn_nope' => 'SILO-PLATFORM']]]);
     }

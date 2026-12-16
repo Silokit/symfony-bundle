@@ -18,13 +18,17 @@ use SiloKit\Symfony\Auth\SignInBridge;
  */
 final class InboundWorker
 {
-    /** @param array<string, string> $connections connection id => Silo id */
+    /**
+     * @param array<string, string> $connections connection id => Silo id
+     * @param string|null $owner the Silo that owns every connection not listed
+     */
     public function __construct(
         private readonly Channels $channels,
         private readonly SiloResolver $resolver,
         private readonly SignInBridge $bridge,
         private readonly InboundHandler $handler,
         private readonly array $connections,
+        private readonly ?string $owner = null,
     ) {
     }
 
@@ -53,7 +57,7 @@ final class InboundWorker
     /** @return list<string> */
     private function silos(?string $siloId): array
     {
-        $all = array_values(array_unique(array_values($this->connections)));
+        $all = array_values(array_unique([...($this->owner === null ? [] : [$this->owner]), ...array_values($this->connections)]));
         if ($siloId === null) {
             return $all;
         }

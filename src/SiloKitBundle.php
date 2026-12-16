@@ -76,7 +76,8 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
  *             audience: client                 # the audience Http\AccessTokenPrincipal accepts tokens for
  *         channels:                            # optional (D60): needs module-channels (and module-communications) in Core
  *             enabled: true
- *             connections: { chn_…: SILO-PLATFORM }   # each WhatsApp connection and the Silo that owns it
+ *             silo: SILO-PLATFORM              # the Silo that owns the connections (they are made at runtime)
+ *             connections: { chn_…: SILO-X }   # optional: a connection owned by another Silo
  *
  * Application tables (D53; framework-integration §8): `SiloKit\Contracts\Database\SiloWork` is Core's Silo unit of
  * work. Run the application's own SQL inside `run($context, fn (WorkTransaction $tx) => …)`; its rows commit with
@@ -116,6 +117,7 @@ final class SiloKitBundle extends AbstractBundle
                 ->arrayNode('channels')
                     ->canBeEnabled()
                     ->children()
+                        ->scalarNode('silo')->defaultNull()->end()
                         ->arrayNode('connections')->useAttributeAsKey('connection')->normalizeKeys(false)->scalarPrototype()->end()->end()
                     ->end()
                 ->end()
@@ -174,10 +176,14 @@ final class SiloKitBundle extends AbstractBundle
      * owns the connection, which needs Policy for RECEIVE_WEBHOOK, HAND_ON and PURGE there. Sending replies is
      * module-communications' channel `whatsapp`; signing the sender in is PhoneSignIn::signInByAssertion().
      *
-     * @param array<string, string> $connections connection id => Silo id
+     * @param array<string, string> $connections connection id => Silo id, for connections not owned by $owner
+     * @param string|null $owner the Silo that owns every other connection
      */
-    private static function channels(array $connections, string $siloId, ServicesConfigurator $s): void
+    private static function channels(array $connections, ?string $owner, string $siloId, ServicesConfigurator $s): void
     {
+        if ($owner === null && $connections === []) {
+            throw new \InvalidArgumentException('silokit.channels needs the Silo that owns the connections (silo), or connections.');
+        }
         foreach ($connections as $connection => $silo) {
             Id::of(IdType::Connection, (string) $connection); // fails at boot, not mid-request
             if (!\is_string($silo) || $silo === '') {
@@ -186,10 +192,10 @@ final class SiloKitBundle extends AbstractBundle
         }
         $s->set(Channels::class)->factory([ChannelServices::class, 'channels'])->args([service('silokit.application'), $siloId])->lazy();
         $s->set(WebhookController::class)
-            ->args([service(Channels::class), service(SiloResolver::class), service(SignInBridge::class), $connections])
+            ->args([service(Channels::class), service(SiloResolver::class), service(SignInBridge::class), $connections, $owner])
             ->public()->tag('controller.service_arguments');
         $s->set(InboundWorker::class)
-            ->args([service(Channels::class), service(SiloResolver::class), service(SignInBridge::class), service(InboundHandler::class), $connections]);
+            ->args([service(Channels::class), service(SiloResolver::class), service(SignInBridge::class), service(InboundHandler::class), $connections, $owner]);
     }
 
     /** @param array<string, mixed> $config */
@@ -232,7 +238,7 @@ final class SiloKitBundle extends AbstractBundle
             $s->set(AccessTokenPrincipal::class)->args([service(PhoneAuthentication::class), $config['phone_sign_in']['audience']]);
         }
         if ($config['channels']['enabled']) {
-            self::channels($config['channels']['connections'], $config['silo_id'], $s);
+            self::channels($config['channels']['connections'], $config['channels']['silo'], $config['silo_id'], $s);
         }
         if ($config['localization']['enabled']) {
             self::localization($config['localization'], $config['silo_id'], $s);
