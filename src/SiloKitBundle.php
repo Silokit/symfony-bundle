@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SiloKit\Symfony;
 
+use SiloKit\Contracts\Authentication\Passkeys;
 use SiloKit\Contracts\Authentication\PhoneAuthentication;
 use SiloKit\Contracts\Channels\Channels;
 use SiloKit\Contracts\Channels\InboundHandler;
@@ -21,6 +22,7 @@ use SiloKit\Contracts\Policy\Authorization;
 use SiloKit\Localization\Catalogues;
 use SiloKit\Localization\IcuTranslator;
 use SiloKit\Localization\LocalizationModule;
+use SiloKit\Symfony\Auth\PasskeySignIn;
 use SiloKit\Symfony\Auth\PhoneSignIn;
 use SiloKit\Symfony\Auth\SignInBridge;
 use SiloKit\Symfony\Channels\ChannelServices;
@@ -74,6 +76,8 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
  *         phone_sign_in:                       # optional (D52): needs module-auth (and module-communications) in Core
  *             enabled: true
  *             audience: client                 # the audience Http\AccessTokenPrincipal accepts tokens for
+ *                                              # Auth\PasskeySignIn (D65) when module-auth has auth.passkeys;
+ *                                              # the browser side is public/passkeys.js (assets:install)
  *         channels:                            # optional (D60): needs module-channels (and module-communications) in Core
  *             enabled: true
  *             silo: SILO-PLATFORM              # the Silo that owns the connections (they are made at runtime)
@@ -236,6 +240,9 @@ final class SiloKitBundle extends AbstractBundle
             $s->set(PhoneAuthentication::class)->factory([CoreServices::class, 'phone'])->args([service('silokit.application'), $config['silo_id']])->lazy();
             $s->set(PhoneSignIn::class)->args([service(PhoneAuthentication::class), service(SiloResolver::class), service(SignInBridge::class)]);
             $s->set(AccessTokenPrincipal::class)->args([service(PhoneAuthentication::class), $config['phone_sign_in']['audience']]);
+            // Passkeys (D65): only used where module-auth has auth.passkeys; lazy, so no Core boot until then.
+            $s->set(Passkeys::class)->factory([CoreServices::class, 'passkeys'])->args([service('silokit.application'), $config['silo_id']])->lazy();
+            $s->set(PasskeySignIn::class)->args([service(Passkeys::class), service(SiloResolver::class), service(SignInBridge::class)]);
         }
         if ($config['channels']['enabled']) {
             self::channels($config['channels']['connections'], $config['channels']['silo'], $config['silo_id'], $s);

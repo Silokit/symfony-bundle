@@ -2,6 +2,12 @@
 
 ## Unreleased (0.1.0-dev)
 
+- **Passkeys (D65).** `Auth\PasskeySignIn` (wired with `phone_sign_in`; its `Passkeys` service is lazy): registration,
+  sign-in and step-up ceremonies as the Silo's integration principal; enrollment and revocation as the operator.
+  `PhoneSignIn::signIn()` takes `$passkeyGrant` for sessions that need `phishing_resistant`. `public/passkeys.js`
+  (no dependencies) bridges the options and `navigator.credentials`. Needs module-auth `d7e6a74` and
+  module-core-contracts `45b77a3`.
+
 - **Assistant-initiated actions (D64).** `CurrentContext::forAssistant()`: the current request's context marked
   `initiated_via: assistant`, for the code path that runs an action the signed-in person confirmed after the
   application's AI assistant proposed it. Policy rules can test `security.initiated_via`; audit records it. Needs

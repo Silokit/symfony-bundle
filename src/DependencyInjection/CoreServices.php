@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SiloKit\Symfony\DependencyInjection;
 
+use SiloKit\Contracts\Authentication\Passkeys;
 use SiloKit\Contracts\Authentication\PhoneAuthentication;
 use SiloKit\Contracts\Context\SiloResolver;
 use SiloKit\Contracts\Database\SiloWork;
@@ -54,6 +55,15 @@ final class CoreServices
         $phone = property_exists($ext, 'phone') ? $ext->phone : null;
 
         return $phone instanceof PhoneAuthentication ? $phone : throw new \LogicException('silokit.phone_sign_in needs silokit/module-auth in Core.');
+    }
+
+    /** module-auth's passkeys (D65), when it is configured with auth.passkeys. */
+    public static function passkeys(Application $app, string $siloId): Passkeys
+    {
+        $ext = $app->facade($siloId)->extension('auth');
+        $passkeys = property_exists($ext, 'passkeys') ? $ext->passkeys : null;
+
+        return $passkeys instanceof Passkeys ? $passkeys : throw new \LogicException('Passkeys need silokit/module-auth 0.1 with D65 in Core.');
     }
 
     /** Core's Silo unit of work, for the application's own tables (D53; framework-integration §8). */

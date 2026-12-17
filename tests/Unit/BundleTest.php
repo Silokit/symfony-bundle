@@ -107,11 +107,13 @@ final class BundleTest extends TestCase
 
         $c = self::container($base + ['phone_sign_in' => ['enabled' => true, 'audience' => 'client']]);
         foreach ([\SiloKit\Contracts\Authentication\PhoneAuthentication::class, \SiloKit\Symfony\Auth\PhoneSignIn::class,
-            \SiloKit\Symfony\Http\AccessTokenPrincipal::class] as $id) {
+            \SiloKit\Symfony\Http\AccessTokenPrincipal::class, \SiloKit\Contracts\Authentication\Passkeys::class, \SiloKit\Symfony\Auth\PasskeySignIn::class] as $id) {
             self::assertTrue($c->hasDefinition($id), $id);
         }
         self::assertTrue($c->getDefinition(\SiloKit\Contracts\Authentication\PhoneAuthentication::class)->isLazy(), 'Core boots on first use');
         self::assertSame('client', $c->getDefinition(\SiloKit\Symfony\Http\AccessTokenPrincipal::class)->getArgument(1));
+        self::assertTrue($c->getDefinition(\SiloKit\Contracts\Authentication\Passkeys::class)->isLazy(), 'no Core boot until a passkey is used');
+        self::assertFileExists(\dirname(__DIR__, 2) . '/public/passkeys.js', 'assets:install publishes it as bundles/silokit/passkeys.js');
     }
 
     public function testABadLocaleConfigurationFailsAtBoot(): void

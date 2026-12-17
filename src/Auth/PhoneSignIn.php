@@ -63,12 +63,15 @@ final class PhoneSignIn
      *
      * @param string $deviceId the application's opaque, stable id for this browser or app install (never stored by SiloKit)
      * @param string|null $ipCountry ISO 3166-1 alpha-2 of the request's IP, if the application knows it
+     * @param string|null $passkeyGrant from PasskeySignIn::prove() for this sign-in (D65): needed where the audience and
+     *                    channel require phishing_resistant, which refuses the code alone with ASSURANCE_REQUIRED
+     *                    before the code grant is used, so the same grant can follow with a passkey
      */
     public function signIn(#[\SensitiveParameter] string $grant, string $audience, string $channel, string $deviceId,
-        ?string $ipCountry = null, ?string $siloId = null): PhoneSession
+        ?string $ipCountry = null, ?string $siloId = null, #[\SensitiveParameter] ?string $passkeyGrant = null): PhoneSession
     {
         $request = ['grant' => $grant, 'audience' => $audience, 'channel' => $channel, 'device_id' => $deviceId]
-            + ($ipCountry === null ? [] : ['ip_country' => $ipCountry]);
+            + ($ipCountry === null ? [] : ['ip_country' => $ipCountry]) + ($passkeyGrant === null ? [] : ['passkey_grant' => $passkeyGrant]);
         $result = $this->auth->startSession($this->caller($siloId), $request);
         $signedIn = $this->bridge->signInPerson(Id::of(IdType::Person, $result['session']['person_id']), 'phone', $siloId);
 

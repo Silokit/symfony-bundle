@@ -7,10 +7,12 @@ namespace SiloKit\Symfony\Tests\Unit;
 use PHPUnit\Framework\TestCase;
 use SiloKit\Contracts\Identifier\Id;
 use SiloKit\Contracts\Identifier\IdType;
+use SiloKit\Symfony\Auth\PasskeySignIn;
 use SiloKit\Symfony\Auth\PhoneSignIn;
 use SiloKit\Symfony\Auth\SignInBridge;
 use SiloKit\Symfony\Http\AccessTokenPrincipal;
 use SiloKit\Symfony\Http\PhoneSessionStore;
+use SiloKit\Symfony\Tests\Doubles\FakePasskeys;
 use SiloKit\Symfony\Tests\Doubles\FakePhoneAuthentication;
 use SiloKit\Symfony\Tests\Doubles\InMemoryPersonDirectory;
 use SiloKit\Symfony\Tests\Doubles\RecordingResolver;
@@ -28,6 +30,8 @@ final class PhoneSignInTest extends TestCase
     private RecordingResolver $resolver;
     private InMemoryPersonDirectory $directory;
     private PhoneSignIn $phone;
+    private FakePasskeys $fakePasskeys;
+    private PasskeySignIn $passkeys;
 
     protected function setUp(): void
     {
@@ -38,6 +42,37 @@ final class PhoneSignInTest extends TestCase
         $this->directory->persons[$this->auth->personId] = ['person_id' => $this->auth->personId, 'status' => 'active', 'display_name' => '+263 •••• 4567', 'auth_refs' => []];
         $bridge = new SignInBridge($this->directory, 'shop', self::ZA, 'SILO-ZA', [['role' => 'client']], ['SILO-ZW' => self::ZW]);
         $this->phone = new PhoneSignIn($this->auth, $this->resolver, $bridge);
+        $this->fakePasskeys = new FakePasskeys();
+        $this->passkeys = new PasskeySignIn($this->fakePasskeys, $this->resolver, $bridge);
+    }
+
+    public function testAnAdminSignsInWithTheCodeThenAPasskeyBoundToThatSignIn(): void
+    {
+        $grant = $this->phone->verify('chl_01J00000000000000000000001', '4821')['grant'];
+        $options = $this->passkeys->signInOptions($grant, 'admin', 'web', 'SILO-ZW');
+        [$op, $caller, $request] = $this->fakePasskeys->calls[0];
+        self::assertSame(['beginAssertion', self::ZW], [$op, $caller->principal->servicePrincipalId?->value]);
+        self::assertSame(['purpose' => 'sign_in', 'grant' => 'grt_x', 'binding' => ['action' => 'auth.sign_in', 'channel' => 'web', 'audience' => 'admin']], $request);
+        $proof = $this->passkeys->prove($options['challenge_id'], ['id' => 'cred'], 'SILO-ZW');
+        self::assertSame(['challenge_id' => 'pkc_01J00000000000000000000002', 'credential' => ['id' => 'cred']], $this->fakePasskeys->calls[1][2]);
+        $this->phone->signIn($grant, 'admin', 'web', 'device-1', null, 'SILO-ZW', $proof['grant']);
+        self::assertSame(['grant' => 'grt_x', 'audience' => 'admin', 'channel' => 'web', 'device_id' => 'device-1', 'passkey_grant' => $proof['grant']],
+            $this->auth->calls[1][2]);
+    }
+
+    public function testPasskeysAreAddedAndRemovedWithTheRightProof(): void
+    {
+        $sid = 'ses_01J00000000000000000000001';
+        $options = $this->passkeys->registrationOptions($sid);
+        $this->passkeys->register($options['challenge_id'], $sid, 'Laptop', ['id' => 'cred'], 'pke_' . str_repeat('e', 43));
+        self::assertSame(['challenge_id' => 'pkc_01J00000000000000000000001', 'session_id' => $sid, 'name' => 'Laptop', 'credential' => ['id' => 'cred'],
+            'enrollment' => 'pke_' . str_repeat('e', 43)], $this->fakePasskeys->calls[1][2]);
+        $this->passkeys->stepUpOptions('auth.passkey.revoke', $sid, 'pky_01J00000000000000000000001');
+        self::assertSame(['purpose' => 'step_up', 'binding' => ['action' => 'auth.passkey.revoke', 'session_id' => $sid, 'resource_ref' => 'pky_01J00000000000000000000001'],
+            'session_id' => $sid], $this->fakePasskeys->calls[2][2]);
+        $this->passkeys->revokeOwn($sid, 'pky_01J00000000000000000000001', 'pkg_' . str_repeat('g', 43));
+        self::assertSame('revokeOwn', $this->fakePasskeys->calls[3][0]);
+        self::assertSame(self::ZA, $this->fakePasskeys->calls[3][1]->principal->servicePrincipalId?->value, 'the default Silo\'s integration');
     }
 
     public function testACodeIsAskedForAsTheIntegrationOfTheChosenSiloBoundToTheSignIn(): void
