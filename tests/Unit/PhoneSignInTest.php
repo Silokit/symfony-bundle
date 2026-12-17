@@ -136,6 +136,19 @@ final class PhoneSignInTest extends TestCase
         self::assertSame(self::ZW, $this->auth->calls[4][1]->principal->servicePrincipalId?->value);
     }
 
+    public function testAPhoneIsMatchedOnlyAmongTheCallersCandidates(): void
+    {
+        $candidates = [$this->auth->personId, 'per_01JFVR8Z00000000000000002E'];
+        self::assertNull($this->phone->matchPhone('+263771230001', $candidates, 'rankini:marshal_check', siloId: 'SILO-ZW'));
+        self::assertSame(['phone' => '+263771230001', 'candidates' => $candidates, 'purpose' => 'rankini:marshal_check'], $this->auth->calls[0][2]);
+        self::assertSame(self::ZW, $this->auth->calls[0][1]->principal->servicePrincipalId?->value);
+
+        $this->auth->matched = $this->auth->personId;
+        $asker = 'per_01JFVR8Z00000000000000003E';
+        self::assertSame($this->auth->personId, $this->phone->matchPhone('+263771230001', [1 => $this->auth->personId], 'rankini:marshal_check', $asker, 'SILO-ZW'));
+        self::assertSame([[$this->auth->personId], $asker], [$this->auth->calls[1][2]['candidates'], $this->auth->calls[1][2]['asker_person_id']]);
+    }
+
     public function testAnApplicationsOwnCodeGoesToAPersonsPhoneAndItsGrantIsSpentWithTheSameBinding(): void
     {
         $person = Id::of(IdType::Person, $this->auth->personId);

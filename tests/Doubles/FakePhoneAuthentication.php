@@ -121,6 +121,15 @@ final class FakePhoneAuthentication implements PhoneAuthentication
         return ['removed_at' => '2026-12-11T10:05:00Z'];
     }
 
+    public ?string $matched = null;
+
+    public function matchPhone(SiloContext $caller, array $request): array
+    {
+        $this->calls[] = ['matchPhone', $caller, $request];
+
+        return ['matched_person_id' => $this->matched];
+    }
+
     public function startRecovery(SiloContext $caller, array $request, IdempotencyKey $key): array
     {
         return [];

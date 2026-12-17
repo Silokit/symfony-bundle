@@ -2,6 +2,10 @@
 
 ## Unreleased (0.1.0-dev)
 
+- **Phone match (D66).** `PhoneSignIn::matchPhone($e164, $candidatePersonIds, $purpose, ?$askerPersonId, ?$siloId)`:
+  which of the caller's candidate PERSONs holds the phone, or null, as the Silo's integration principal. Needs
+  module-auth `3b430a3` and module-core-contracts `e9ea69d`.
+
 - **Passkeys (D65).** `Auth\PasskeySignIn` (wired with `phone_sign_in`; its `Passkeys` service is lazy): registration,
   sign-in and step-up ceremonies as the Silo's integration principal; enrollment and revocation as the operator.
   `PhoneSignIn::signIn()` takes `$passkeyGrant` for sessions that need `phishing_resistant`. `public/passkeys.js`

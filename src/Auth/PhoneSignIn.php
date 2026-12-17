@@ -228,6 +228,25 @@ final class PhoneSignIn
         return $this->auth->removeRecoveryEmail($this->caller($siloId), $grant, $sessionId);
     }
 
+    /**
+     * Which of the candidate PERSONs holds this phone, or null (operation matchPhone, D66). Only an active binding,
+     * only a candidate, only a PERSON with a PERSONA in the Silo; a phone held by anyone else is answered as unknown.
+     * Policy decides MATCH_PHONE on auth_phone by purpose.
+     *
+     * @param list<string> $candidatePersonIds the PERSONs the caller already knows (1 to 1000)
+     * @param string $purpose namespaced, e.g. "rankini:marshal_check"
+     * @param ?string $askerPersonId the person asking, when there is one: limits are counted per asker too
+     * @throws SiloKitException RATE_LIMITED, POLICY_DENIED, VALIDATION_FAILED
+     */
+    public function matchPhone(#[\SensitiveParameter] string $e164, array $candidatePersonIds, string $purpose, ?string $askerPersonId = null,
+        ?string $siloId = null): ?string
+    {
+        $request = ['phone' => $e164, 'candidates' => array_values($candidatePersonIds), 'purpose' => $purpose]
+            + ($askerPersonId === null ? [] : ['asker_person_id' => $askerPersonId]);
+
+        return $this->auth->matchPhone($this->caller($siloId), $request)['matched_person_id'];
+    }
+
     private function caller(?string $siloId): SiloContext
     {
         return $this->resolver->resolve($this->bridge->integrationRequest($siloId));
