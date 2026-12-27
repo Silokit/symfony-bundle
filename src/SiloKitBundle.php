@@ -30,6 +30,9 @@ use SiloKit\Symfony\Channels\InboundWorker;
 use SiloKit\Symfony\Channels\WebhookController;
 use SiloKit\Symfony\DependencyInjection\CoreServices;
 use SiloKit\Symfony\Http\AccessTokenPrincipal;
+use SiloKit\Symfony\Identity\ApplyErasuresCommand;
+use SiloKit\Symfony\Identity\PersonErasureWorker;
+use SiloKit\Symfony\Identity\TagPersonErasersPass;
 use SiloKit\Symfony\Http\CurrentContext;
 use SiloKit\Symfony\Http\ProblemDetailsListener;
 use SiloKit\Symfony\Http\RequestPrincipal;
@@ -43,6 +46,8 @@ use SiloKit\Symfony\Localization\SiloKitTranslator;
 use SiloKit\Symfony\Messenger\MessengerBrokerPublisher;
 use SiloKit\Symfony\Security\SiloKitVoter;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\DependencyInjection\Compiler\PassConfig;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
@@ -54,6 +59,8 @@ use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface;
 use Symfony\Component\Translation\TranslatorBagInterface;
 
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
+use function Symfony\Component\DependencyInjection\Loader\Configurator\service_closure;
+use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_iterator;
 
 /**
  * SiloKit for Symfony (contracts docs/framework-integration.md). An adapter only: it holds no Policy,
@@ -202,6 +209,12 @@ final class SiloKitBundle extends AbstractBundle
             ->args([service(Channels::class), service(SiloResolver::class), service(SignInBridge::class), service(InboundHandler::class), $connections, $owner]);
     }
 
+    public function build(ContainerBuilder $container): void
+    {
+        parent::build($container);
+        $container->addCompilerPass(new TagPersonErasersPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 100);
+    }
+
     /** @param array<string, mixed> $config */
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
@@ -221,6 +234,15 @@ final class SiloKitBundle extends AbstractBundle
         $s->set(PersonDirectory::class)->factory([CoreServices::class, 'persons'])->args([service('silokit.application')])->lazy();
         // The application's own tables (D53): Core's Silo unit of work, run with a resolved SiloContext.
         $s->set(SiloWork::class)->factory([CoreServices::class, 'work'])->args([service('silokit.application')])->lazy();
+
+        // PERSON erasure (D68): the application's erasers are its PersonEraser services, tagged silokit.person_eraser
+        // by TagPersonErasersPass (whether or not they are autoconfigured).
+        $s->set(PersonErasureWorker::class)->args([
+            service_closure('silokit.application'), tagged_iterator('silokit.person_eraser'), service(SiloResolver::class), service(SignInBridge::class),
+        ]);
+        if (class_exists(Command::class)) {
+            $s->set(ApplyErasuresCommand::class)->args([service(PersonErasureWorker::class)])->tag('console.command', ['command' => 'silokit:erasure:apply']);
+        }
 
         $s->set(CurrentContext::class)->args([service('request_stack')]);
         $s->set(SignInBridge::class)->args([

@@ -52,4 +52,9 @@ final class FakeChannels implements Channels
     public function registerTemplate(SiloContext $context, array $template, IdempotencyKey $key): array { throw new \LogicException('unused'); }
     public function setSettings(SiloContext $context, array $settings, IdempotencyKey $key): array { throw new \LogicException('unused'); }
     public function inboundMessage(SiloContext $context, Id $inboundId): array { throw new \LogicException('unused'); }
+
+    public function fetchMedia(SiloContext $context, Id $inboundId): \SiloKit\Contracts\Channels\InboundMedia
+    {
+        throw new \LogicException('not used');
+    }
 }

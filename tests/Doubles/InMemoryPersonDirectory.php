@@ -101,4 +101,19 @@ final class InMemoryPersonDirectory implements PersonDirectory
     {
         throw new \LogicException('not used');
     }
+
+    public function erasure(AuthenticatedRequest $caller, Id $personId): array
+    {
+        throw new \LogicException('not used');
+    }
+
+    public function placeLegalHold(AuthenticatedRequest $caller, Id $personId, string $holdRef, string $reason): array
+    {
+        throw new \LogicException('not used');
+    }
+
+    public function releaseLegalHold(AuthenticatedRequest $caller, Id $personId, string $holdRef, string $reason): array
+    {
+        throw new \LogicException('not used');
+    }
 }

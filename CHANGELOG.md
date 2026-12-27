@@ -2,6 +2,16 @@
 
 ## Unreleased (0.1.0-dev)
 
+- **PERSON erasure (D68).**
+  - `Identity\PersonErasureWorker::apply()` registers the application's erasers with Core's `PersonErasures`, then
+    applies every unapplied tombstone and the final Hub step, as the integration principal of `silo_id`.
+  - The application's erasers are its services implementing `PersonEraser`, which `TagPersonErasersPass` tags
+    `silokit.person_eraser`.
+  - Building the worker boots nothing.
+  - Where symfony/console is installed, `silokit:erasure:apply` runs it once. It exits non-zero when an eraser failed.
+  - Test doubles: `InMemoryPersonDirectory` gains erasure and legal holds, and `FakeChannels` gains `fetchMedia` (D67).
+  - 41/41 apart from the 7 localization tests, which need ICU 71.
+
 - **Phone match (D66).** `PhoneSignIn::matchPhone($e164, $candidatePersonIds, $purpose, ?$askerPersonId, ?$siloId)`:
   which of the caller's candidate PERSONs holds the phone, or null, as the Silo's integration principal. Needs
   module-auth `3b430a3` and module-core-contracts `e9ea69d`.

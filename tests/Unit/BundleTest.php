@@ -30,6 +30,7 @@ final class BundleTest extends TestCase
         $builder->setParameter('kernel.debug', false);
         $builder->setParameter('kernel.build_dir', sys_get_temp_dir());
         $bundle = new SiloKitBundle();
+        $bundle->build($builder);
         $extension = $bundle->getContainerExtension();
         $builder->registerExtension($extension);
         $builder->loadFromExtension('silokit', $config);
@@ -75,6 +76,22 @@ final class BundleTest extends TestCase
 
         $this->expectExceptionMessage('SiloKit runtime configuration not found');
         $c->get(PersonDirectory::class)->personas(\SiloKit\Symfony\Tests\Doubles\Contexts::integrationRequest(), \SiloKit\Contracts\Identifier\Id::generate(\SiloKit\Contracts\Identifier\IdType::Person));
+    }
+
+    /** D68: an application's PersonEraser services are tagged and reach the worker; building it boots nothing. */
+    public function testTheApplicationsErasersAreTaggedAndHandedToTheWorker(): void
+    {
+        $c = self::container(['application_id' => 'shop', 'integration_principal' => 'spn_01J00000000000000000000001', 'silo_id' => 'SILO-SHOP',
+            'runtime_file' => '/nonexistent/runtime.php']);
+        $c->register(ShopEraser::class);
+        $c->getDefinition(\SiloKit\Symfony\Identity\PersonErasureWorker::class)->setPublic(true);
+        $c->compile();
+        self::assertTrue($c->getDefinition(ShopEraser::class)->hasTag('silokit.person_eraser'));
+        $worker = $c->get(\SiloKit\Symfony\Identity\PersonErasureWorker::class);
+        $erasers = (new \ReflectionProperty($worker, 'erasers'))->getValue($worker);
+        self::assertSame([ShopEraser::class], array_map(static fn (object $e): string => $e::class, iterator_to_array($erasers, false)));
+        $this->expectExceptionMessage('SiloKit runtime configuration not found');
+        $worker->apply(); // Core boots only now
     }
 
     public function testLocalizationIsWiredOnlyWhenEnabled(): void
@@ -136,5 +153,23 @@ final class AnonymousOnly implements \SiloKit\Symfony\Http\RequestPrincipal
     public function principal(\Symfony\Component\HttpFoundation\Request $request): ?array
     {
         return null;
+    }
+}
+
+final class ShopEraser implements \SiloKit\Contracts\Identity\PersonEraser
+{
+    public function name(): string
+    {
+        return 'app:shop';
+    }
+
+    public function scope(): string
+    {
+        return self::SILO;
+    }
+
+    public function erase(\SiloKit\Contracts\Database\WorkTransaction $tx, \SiloKit\Contracts\Identity\ErasureSubject $subject): \SiloKit\Contracts\Identity\ErasureReport
+    {
+        return new \SiloKit\Contracts\Identity\ErasureReport('app:shop');
     }
 }
