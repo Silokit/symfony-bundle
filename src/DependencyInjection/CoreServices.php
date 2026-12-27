@@ -7,6 +7,7 @@ namespace SiloKit\Symfony\DependencyInjection;
 use SiloKit\Contracts\Authentication\Passkeys;
 use SiloKit\Contracts\Authentication\PhoneAuthentication;
 use SiloKit\Contracts\Context\SiloResolver;
+use SiloKit\Contracts\Database\AppendOnlyExpiry;
 use SiloKit\Contracts\Database\SiloWork;
 use SiloKit\Contracts\Identity\PersonDirectory;
 use SiloKit\Contracts\Policy\Authorization;
@@ -64,6 +65,12 @@ final class CoreServices
         $passkeys = property_exists($ext, 'passkeys') ? $ext->passkeys : null;
 
         return $passkeys instanceof Passkeys ? $passkeys : throw new \LogicException('Passkeys need silokit/module-auth 0.1 with D65 in Core.');
+    }
+
+    /** Deletes the expired rows of the application's expiring append-only tables (D70). */
+    public static function expiry(Application $app): AppendOnlyExpiry
+    {
+        return $app->expiry ?? throw new \LogicException('This Core has no append-only expiry (D70 needs silokit/module-core with Silo migration 0007).');
     }
 
     /** Core's Silo unit of work, for the application's own tables (D53; framework-integration §8). */

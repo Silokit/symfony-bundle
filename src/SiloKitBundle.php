@@ -10,6 +10,7 @@ use SiloKit\Contracts\Channels\Channels;
 use SiloKit\Contracts\Channels\InboundHandler;
 use SiloKit\Contracts\Configuration\Settings;
 use SiloKit\Contracts\Context\SiloResolver;
+use SiloKit\Contracts\Database\AppendOnlyExpiry;
 use SiloKit\Contracts\Database\SiloWork;
 use SiloKit\Contracts\Identifier\Id;
 use SiloKit\Contracts\Identifier\IdType;
@@ -30,6 +31,7 @@ use SiloKit\Symfony\Channels\InboundWorker;
 use SiloKit\Symfony\Channels\WebhookController;
 use SiloKit\Symfony\DependencyInjection\CoreServices;
 use SiloKit\Symfony\Http\AccessTokenPrincipal;
+use SiloKit\Symfony\Database\ExpireAppendOnlyCommand;
 use SiloKit\Symfony\Identity\ApplyErasuresCommand;
 use SiloKit\Symfony\Identity\PersonErasureWorker;
 use SiloKit\Symfony\Identity\TagPersonErasersPass;
@@ -240,7 +242,11 @@ final class SiloKitBundle extends AbstractBundle
         $s->set(PersonErasureWorker::class)->args([
             service_closure('silokit.application'), tagged_iterator('silokit.person_eraser'), service(SiloResolver::class), service(SignInBridge::class),
         ]);
+        // Expiring append-only tables (D70): only Core deletes their expired rows.
+        $s->set(AppendOnlyExpiry::class)->factory([CoreServices::class, 'expiry'])->args([service('silokit.application')])->lazy();
         if (class_exists(Command::class)) {
+            $s->set(ExpireAppendOnlyCommand::class)->args([service(AppendOnlyExpiry::class), service(SiloResolver::class), service(SignInBridge::class)])
+                ->tag('console.command', ['command' => 'silokit:append-only:expire']);
             $s->set(ApplyErasuresCommand::class)->args([service(PersonErasureWorker::class)])->tag('console.command', ['command' => 'silokit:erasure:apply']);
         }
 

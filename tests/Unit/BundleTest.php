@@ -94,6 +94,22 @@ final class BundleTest extends TestCase
         $worker->apply(); // Core boots only now
     }
 
+    /** D70: Core's AppendOnlyExpiry and `silokit:append-only:expire`; building the command boots nothing. */
+    public function testTheAppendOnlyExpiryCommandIsRegistered(): void
+    {
+        $c = self::container(['application_id' => 'shop', 'integration_principal' => 'spn_01J00000000000000000000001', 'silo_id' => 'SILO-SHOP',
+            'runtime_file' => '/nonexistent/runtime.php']);
+        $console = class_exists(\Symfony\Component\Console\Command\Command::class);
+        self::assertSame($console, $c->hasDefinition(\SiloKit\Symfony\Database\ExpireAppendOnlyCommand::class), 'the command only where symfony/console is');
+        if ($console) {
+            self::assertSame([['command' => 'silokit:append-only:expire']], $c->getDefinition(\SiloKit\Symfony\Database\ExpireAppendOnlyCommand::class)->getTag('console.command'));
+        }
+        $c->getDefinition(\SiloKit\Contracts\Database\AppendOnlyExpiry::class)->setPublic(true);
+        $c->compile();
+        $this->expectExceptionMessage('SiloKit runtime configuration not found');
+        $c->get(\SiloKit\Contracts\Database\AppendOnlyExpiry::class)->expire(\SiloKit\Symfony\Tests\Doubles\Contexts::context(), 'shop_log'); // Core boots only now
+    }
+
     public function testLocalizationIsWiredOnlyWhenEnabled(): void
     {
         $base = ['application_id' => 'shop', 'integration_principal' => 'spn_01J00000000000000000000001', 'silo_id' => 'SILO-SHOP'];
