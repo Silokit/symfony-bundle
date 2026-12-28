@@ -11,6 +11,7 @@ use SiloKit\Contracts\Database\AppendOnlyExpiry;
 use SiloKit\Contracts\Database\SiloWork;
 use SiloKit\Contracts\Identity\PersonDirectory;
 use SiloKit\Contracts\Policy\Authorization;
+use SiloKit\Contracts\Policy\Disclosure;
 use SiloKit\Core\Boot\Application;
 use SiloKit\Core\Boot\Boot;
 use SiloKit\Core\Time\SystemClock;
@@ -42,6 +43,12 @@ final class CoreServices
     public static function authorization(Application $app): Authorization
     {
         return $app->kernel->authorizer();
+    }
+
+    /** Reads through Policy's field rules (D71). */
+    public static function disclosure(Application $app): Disclosure
+    {
+        return $app->kernel->disclosure();
     }
 
     public static function persons(Application $app): PersonDirectory

@@ -2,6 +2,9 @@
 
 ## Unreleased (0.1.0-dev)
 
+- **Field disclosure by viewer (D71).** `SiloKit\Contracts\Policy\Disclosure` is a lazy service from Core's kernel
+  (module-core 70d2f36): reads through Policy's field rules, with an audit record for a read with a viewer.
+
 - **PERSON erasure (D68).**
   - `Identity\PersonErasureWorker::apply()` registers the application's erasers with Core's `PersonErasures`, then
     applies every unapplied tombstone and the final Hub step, as the integration principal of `silo_id`.

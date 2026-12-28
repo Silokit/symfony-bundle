@@ -20,6 +20,7 @@ use SiloKit\Contracts\Localization\LocaleRules;
 use SiloKit\Contracts\Localization\Locales;
 use SiloKit\Contracts\Localization\Translator;
 use SiloKit\Contracts\Policy\Authorization;
+use SiloKit\Contracts\Policy\Disclosure;
 use SiloKit\Localization\Catalogues;
 use SiloKit\Localization\IcuTranslator;
 use SiloKit\Localization\LocalizationModule;
@@ -233,6 +234,7 @@ final class SiloKitBundle extends AbstractBundle
         // anonymous page, never boots it.
         $s->set(SiloResolver::class)->factory([CoreServices::class, 'resolver'])->args([service('silokit.application')])->lazy();
         $s->set(Authorization::class)->factory([CoreServices::class, 'authorization'])->args([service('silokit.application')])->lazy();
+        $s->set(Disclosure::class)->factory([CoreServices::class, 'disclosure'])->args([service('silokit.application')])->lazy();
         $s->set(PersonDirectory::class)->factory([CoreServices::class, 'persons'])->args([service('silokit.application')])->lazy();
         // The application's own tables (D53): Core's Silo unit of work, run with a resolved SiloContext.
         $s->set(SiloWork::class)->factory([CoreServices::class, 'work'])->args([service('silokit.application')])->lazy();

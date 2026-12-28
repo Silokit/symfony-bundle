@@ -110,6 +110,18 @@ final class BundleTest extends TestCase
         $c->get(\SiloKit\Contracts\Database\AppendOnlyExpiry::class)->expire(\SiloKit\Symfony\Tests\Doubles\Contexts::context(), 'shop_log'); // Core boots only now
     }
 
+    /** D71: Core's Disclosure is a lazy service; it boots Core only when used. */
+    public function testDisclosureIsRegistered(): void
+    {
+        $c = self::container(['application_id' => 'shop', 'integration_principal' => 'spn_01J00000000000000000000001', 'silo_id' => 'SILO-SHOP',
+            'runtime_file' => '/nonexistent/runtime.php']);
+        $c->getDefinition(\SiloKit\Contracts\Policy\Disclosure::class)->setPublic(true);
+        $c->compile();
+        $disclosure = $c->get(\SiloKit\Contracts\Policy\Disclosure::class);
+        $this->expectExceptionMessage('SiloKit runtime configuration not found');
+        $disclosure->disclose(new \SiloKit\Contracts\Policy\PolicyRequest(\SiloKit\Symfony\Tests\Doubles\Contexts::context(), 'READ', 'shop_order', null), []);
+    }
+
     public function testLocalizationIsWiredOnlyWhenEnabled(): void
     {
         $base = ['application_id' => 'shop', 'integration_principal' => 'spn_01J00000000000000000000001', 'silo_id' => 'SILO-SHOP'];
