@@ -69,6 +69,11 @@ final class FakeAgentDelegations implements AgentDelegations
         throw new \LogicException('not used by the bundle');
     }
 
+    public function clients(SiloContext $admin, ?AgentClientStatus $status = null, int $limit = 100): array
+    {
+        throw new \LogicException('not used by the bundle');
+    }
+
     public function authorize(SiloContext $person, array $request, \DateTimeImmutable $expiresAt): array
     {
         $this->calls[] = ['authorize', $person, [$request, $expiresAt]];
