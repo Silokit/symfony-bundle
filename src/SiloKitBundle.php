@@ -300,7 +300,7 @@ final class SiloKitBundle extends AbstractBundle
             }
             $s->set(McpServer::class)->factory([McpServices::class, 'server'])->args([service('silokit.application'), service(AgentDelegations::class),
                 tagged_iterator('silokit.mcp_tool'), $a['issuer'], $a['mcp']['origins'],
-                $a['mcp']['name'] ?? $config['application_id'], $a['mcp']['version'], $a['mcp']['instructions']])->lazy();
+                $a['mcp']['name'] ?? $config['application_id'], $a['mcp']['version'], $a['mcp']['instructions']]); // McpServer is final, so not lazy: only McpController, routed at /mcp, builds it
             $s->set(McpController::class)->args([service(McpServer::class), service(CurrentContext::class)])->public()->tag('controller.service_arguments');
         }
     }

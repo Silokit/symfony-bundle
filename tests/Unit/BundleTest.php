@@ -208,7 +208,7 @@ final class BundleTest extends TestCase
         self::assertFalse(self::container($base + ['agents' => $agents])->hasDefinition(\SiloKit\Mcp\McpServer::class));
 
         $c = self::container($base + ['agents' => $agents + ['mcp' => ['enabled' => true, 'origins' => ['https://claude.ai']]]]);
-        self::assertTrue($c->getDefinition(\SiloKit\Mcp\McpServer::class)->isLazy());
+        self::assertFalse($c->getDefinition(\SiloKit\Mcp\McpServer::class)->isLazy(), 'a final class cannot be proxied; only the /mcp controller builds it');
         $args = $c->getDefinition(\SiloKit\Mcp\McpServer::class)->getArguments();
         self::assertSame(['https://shop.example', ['https://claude.ai'], 'shop'], [$args[3], $args[4], $args[5]]); // the metadata URL is made at runtime
         self::assertTrue($c->hasDefinition(\SiloKit\Symfony\Mcp\McpController::class));

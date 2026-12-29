@@ -2,6 +2,9 @@
 
 ## Unreleased (0.1.0-dev)
 
+- **`McpServer` is no longer lazy.** It is final, so Symfony cannot proxy it and the container failed to compile
+  (`lint:container`) with `silokit.agents.mcp` on; only `Mcp\McpController`, routed at the endpoint, builds it.
+
 - **The agents' issuer and resource can come from the environment (D73, settled while building).** `silokit.agents.issuer`
   and `resource` accept `%env()%`, so each deployment sets its own origin; `Agents\AgentOrigins` checks those values when
   a service first uses them (literal values still fail the build). Both are https, or http on a loopback host
