@@ -161,6 +161,32 @@ final class BundleTest extends TestCase
         self::assertFileExists(\dirname(__DIR__, 2) . '/public/passkeys.js', 'assets:install publishes it as bundles/silokit/passkeys.js');
     }
 
+    public function testAgentsAreWiredOnlyWhenEnabledAndNeedPhoneSignInAndAnHttpsIssuer(): void
+    {
+        $base = ['application_id' => 'shop', 'integration_principal' => 'spn_01J00000000000000000000001', 'silo_id' => 'SILO-SHOP'];
+        self::assertFalse(self::container($base + ['phone_sign_in' => ['enabled' => true]])->hasDefinition(\SiloKit\Symfony\Agents\AgentAuthorization::class));
+
+        $c = self::container($base + ['phone_sign_in' => ['enabled' => true], 'agents' => ['enabled' => true, 'issuer' => 'https://shop.example']]);
+        foreach ([\SiloKit\Contracts\Authentication\AgentDelegations::class, \SiloKit\Symfony\Agents\AgentAuthorization::class,
+            \SiloKit\Symfony\Agents\RegistrationController::class, \SiloKit\Symfony\Agents\TokenController::class,
+            \SiloKit\Symfony\Agents\MetadataController::class, \SiloKit\Symfony\Http\AgentAccessPrincipal::class] as $id) {
+            self::assertTrue($c->hasDefinition($id), $id);
+        }
+        self::assertTrue($c->getDefinition(\SiloKit\Contracts\Authentication\AgentDelegations::class)->isLazy(), 'Core boots on first use');
+        self::assertSame(['authorization' => '/oauth/authorize', 'token' => '/oauth/token', 'registration' => '/oauth/register'],
+            $c->getDefinition(\SiloKit\Symfony\Agents\MetadataController::class)->getArgument(2));
+
+        foreach ([['agents' => ['enabled' => true, 'issuer' => 'https://shop.example']], ['phone_sign_in' => ['enabled' => true], 'agents' => ['enabled' => true]],
+            ['phone_sign_in' => ['enabled' => true], 'agents' => ['enabled' => true, 'issuer' => 'http://shop.example']]] as $bad) {
+            try {
+                self::container($base + $bad);
+                self::fail('refused at boot: ' . json_encode($bad));
+            } catch (\InvalidArgumentException) {
+                self::addToAssertionCount(1);
+            }
+        }
+    }
+
     public function testABadLocaleConfigurationFailsAtBoot(): void
     {
         $this->expectException(\SiloKit\Contracts\Error\ContractViolation::class);

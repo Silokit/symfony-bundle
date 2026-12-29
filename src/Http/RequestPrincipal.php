@@ -15,6 +15,6 @@ use Symfony\Component\HttpFoundation\Request;
  */
 interface RequestPrincipal
 {
-    /** @return array{0: Principal, 1: SecurityContext}|null */
+    /** @return array{0: Principal, 1: SecurityContext, 2?: \SiloKit\Contracts\Policy\PolicyDelegation}|null the delegation for an agent's request only (D73, AgentAccessPrincipal) */
     public function principal(Request $request): ?array;
 }

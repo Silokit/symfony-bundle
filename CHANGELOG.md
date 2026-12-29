@@ -2,6 +2,15 @@
 
 ## Unreleased (0.1.0-dev)
 
+- **Agents acting for a person (D73 AG1–AG3, AG6).** `silokit.agents` (needs `phone_sign_in`, an https `issuer`):
+  module-auth's `AgentDelegations` (lazy), `Agents\AgentAuthorization` (registration, the consent request checked
+  before anything is shown, the person's yes as the person, the token endpoint's OAuth answers, RFC 8414 and RFC 9728
+  metadata), invokable `RegistrationController`, `TokenController` and `MetadataController`, and
+  `Http\AgentAccessPrincipal`, which turns an agent token into a context carrying its live delegation and hands every
+  other request to `AccessTokenPrincipal`. `RequestPrincipal` may return the delegation third; `SiloContextListener`
+  passes it to Core. Needs module-core-contracts `f3a8f9c` and module-auth `88c966c`. 50/50 (the 7 localization tests
+  need intl, as before).
+
 - **Field disclosure by viewer (D71).** `SiloKit\Contracts\Policy\Disclosure` is a lazy service from Core's kernel
   (module-core 70d2f36): reads through Policy's field rules, with an audit record for a read with a viewer.
 

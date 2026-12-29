@@ -50,7 +50,7 @@ final class SiloContextListener
             return;
         }
         $silo = $request->headers->get($this->siloHeader) ?? $this->silos?->siloId($request) ?? $this->defaultSiloId;
-        $context = $this->resolver->resolve(new AuthenticatedRequest($who[0], $requestId, $correlationId, $who[1], $silo));
+        $context = $this->resolver->resolve(new AuthenticatedRequest($who[0], $requestId, $correlationId, $who[1], $silo, null, $who[2] ?? null)); // D73: an agent's delegation
         $request->attributes->set(self::ATTRIBUTE, $context);
     }
 

@@ -30,6 +30,12 @@ use SiloKit\Symfony\Auth\SignInBridge;
 use SiloKit\Symfony\Channels\ChannelServices;
 use SiloKit\Symfony\Channels\InboundWorker;
 use SiloKit\Symfony\Channels\WebhookController;
+use SiloKit\Symfony\Agents\AgentAuthorization;
+use SiloKit\Symfony\Agents\MetadataController;
+use SiloKit\Symfony\Agents\RegistrationController;
+use SiloKit\Symfony\Agents\TokenController;
+use SiloKit\Symfony\Http\AgentAccessPrincipal;
+use SiloKit\Contracts\Authentication\AgentDelegations;
 use SiloKit\Symfony\DependencyInjection\CoreServices;
 use SiloKit\Symfony\Http\AccessTokenPrincipal;
 use SiloKit\Symfony\Database\ExpireAppendOnlyCommand;
@@ -88,6 +94,12 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_it
  *             audience: client                 # the audience Http\AccessTokenPrincipal accepts tokens for
  *                                              # Auth\PasskeySignIn (D65) when module-auth has auth.passkeys;
  *                                              # the browser side is public/passkeys.js (assets:install)
+ *         agents:                              # optional (D73): needs phone_sign_in and module-auth 0.6 with auth.agents
+ *             enabled: true
+ *             issuer: https://shop.example     # the OAuth issuer: the application's own origin
+ *             resource: https://shop.example/mcp  # optional: the protected resource (silokit/mcp's endpoint)
+ *             paths: { authorization: /oauth/authorize, token: /oauth/token, registration: /oauth/register }
+ *                                              # the routes the application gives the consent page and the controllers
  *         channels:                            # optional (D60): needs module-channels (and module-communications) in Core
  *             enabled: true
  *             silo: SILO-PLATFORM              # the Silo that owns the connections (they are made at runtime)
@@ -126,6 +138,21 @@ final class SiloKitBundle extends AbstractBundle
                     ->canBeEnabled()
                     ->children()
                         ->scalarNode('audience')->defaultValue('client')->end()
+                    ->end()
+                ->end()
+                ->arrayNode('agents')
+                    ->canBeEnabled()
+                    ->children()
+                        ->scalarNode('issuer')->defaultNull()->end()
+                        ->scalarNode('resource')->defaultNull()->end()
+                        ->arrayNode('paths')
+                            ->addDefaultsIfNotSet()
+                            ->children()
+                                ->scalarNode('authorization')->defaultValue('/oauth/authorize')->end()
+                                ->scalarNode('token')->defaultValue('/oauth/token')->end()
+                                ->scalarNode('registration')->defaultValue('/oauth/register')->end()
+                            ->end()
+                        ->end()
                     ->end()
                 ->end()
                 ->arrayNode('channels')
@@ -212,6 +239,37 @@ final class SiloKitBundle extends AbstractBundle
             ->args([service(Channels::class), service(SiloResolver::class), service(SignInBridge::class), service(InboundHandler::class), $connections, $owner]);
     }
 
+    /**
+     * Agents acting for a person (D73): module-auth's AgentDelegations, Agents\AgentAuthorization for the application's
+     * consent page, the registration, token and metadata controllers (the application routes them), and
+     * Http\AgentAccessPrincipal, which takes agent tokens and hands every other request to AccessTokenPrincipal.
+     *
+     * @param array<string, mixed> $config
+     */
+    private static function agents(array $config, ServicesConfigurator $s): void
+    {
+        $a = $config['agents'];
+        if (!$config['phone_sign_in']['enabled']) {
+            throw new \InvalidArgumentException('silokit.agents needs silokit.phone_sign_in: the person signs in before they consent.');
+        }
+        if (!\is_string($a['issuer']) || preg_match('~^https://[^/?#\s]+$~D', rtrim($a['issuer'], '/')) !== 1) {
+            throw new \InvalidArgumentException('silokit.agents.issuer is the application\'s https origin, such as https://shop.example.');
+        }
+        if ($a['resource'] !== null && preg_match('~^https://\S+$~D', $a['resource']) !== 1) {
+            throw new \InvalidArgumentException('silokit.agents.resource is an https URL.');
+        }
+        $s->set(AgentDelegations::class)->factory([CoreServices::class, 'agents'])->args([service('silokit.application'), $config['silo_id']])->lazy();
+        $s->set(AgentAuthorization::class)->args([service(AgentDelegations::class), service(SiloResolver::class), service(SignInBridge::class)]);
+        foreach ([RegistrationController::class, TokenController::class] as $controller) {
+            $s->set($controller)->args([service(AgentAuthorization::class)])->public()->tag('controller.service_arguments');
+        }
+        $s->set(MetadataController::class)->args([service(AgentAuthorization::class), $a['issuer'], $a['paths'], $a['resource']])
+            ->public()->tag('controller.service_arguments');
+        $s->set(AgentAccessPrincipal::class)->args([service(AgentDelegations::class), service(SiloResolver::class), service(SignInBridge::class),
+            service(PersonDirectory::class), service(AccessTokenPrincipal::class), $config['silo_id'], $config['silo_header'],
+            service(RequestSilo::class)->nullOnInvalid()]);
+    }
+
     public function build(ContainerBuilder $container): void
     {
         parent::build($container);
@@ -273,6 +331,9 @@ final class SiloKitBundle extends AbstractBundle
             // Passkeys (D65): only used where module-auth has auth.passkeys; lazy, so no Core boot until then.
             $s->set(Passkeys::class)->factory([CoreServices::class, 'passkeys'])->args([service('silokit.application'), $config['silo_id']])->lazy();
             $s->set(PasskeySignIn::class)->args([service(Passkeys::class), service(SiloResolver::class), service(SignInBridge::class)]);
+        }
+        if ($config['agents']['enabled']) {
+            self::agents($config, $s);
         }
         if ($config['channels']['enabled']) {
             self::channels($config['channels']['connections'], $config['channels']['silo'], $config['silo_id'], $s);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SiloKit\Symfony\DependencyInjection;
 
+use SiloKit\Contracts\Authentication\AgentDelegations;
 use SiloKit\Contracts\Authentication\Passkeys;
 use SiloKit\Contracts\Authentication\PhoneAuthentication;
 use SiloKit\Contracts\Context\SiloResolver;
@@ -63,6 +64,15 @@ final class CoreServices
         $phone = property_exists($ext, 'phone') ? $ext->phone : null;
 
         return $phone instanceof PhoneAuthentication ? $phone : throw new \LogicException('silokit.phone_sign_in needs silokit/module-auth in Core.');
+    }
+
+    /** module-auth's agent delegations (D73), when it is configured with auth.agents. */
+    public static function agents(Application $app, string $siloId): AgentDelegations
+    {
+        $ext = $app->facade($siloId)->extension('auth');
+        $agents = property_exists($ext, 'agents') ? $ext->agents : null;
+
+        return $agents instanceof AgentDelegations ? $agents : throw new \LogicException('silokit.agents needs silokit/module-auth 0.6 (D73) in Core.');
     }
 
     /** module-auth's passkeys (D65), when it is configured with auth.passkeys. */

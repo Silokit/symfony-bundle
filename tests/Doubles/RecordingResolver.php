@@ -20,6 +20,6 @@ final class RecordingResolver implements SiloResolver
         $this->resolved[] = $request;
 
         return new SiloContext(SiloId::of((string) $request->requestedSiloId), $request->principal, $request->requestId, $request->correlationId,
-            $request->security, [], 'silo_main', new \DateTimeImmutable());
+            $request->security, [], 'silo_main', new \DateTimeImmutable(), $request->delegation);
     }
 }
