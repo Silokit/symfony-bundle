@@ -2,6 +2,10 @@
 
 ## Unreleased (0.1.0-dev)
 
+- **The MCP endpoint (D73 MC2).** `silokit.agents.mcp`: silokit/mcp's `McpServer` (lazy, with module-auth's declared
+  scopes, Core's audit writer and the RFC 9728 metadata URL) behind the invokable `Mcp\McpController`; services
+  implementing `SiloKit\Mcp\McpTool` are its tools. `silokit/mcp` is suggested, and required for development. 52/52.
+
 - **Agents acting for a person (D73 AG1–AG3, AG6).** `silokit.agents` (needs `phone_sign_in`, an https `issuer`):
   module-auth's `AgentDelegations` (lazy), `Agents\AgentAuthorization` (registration, the consent request checked
   before anything is shown, the person's yes as the person, the token endpoint's OAuth answers, RFC 8414 and RFC 9728

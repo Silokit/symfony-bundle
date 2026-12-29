@@ -35,6 +35,10 @@ use SiloKit\Symfony\Agents\MetadataController;
 use SiloKit\Symfony\Agents\RegistrationController;
 use SiloKit\Symfony\Agents\TokenController;
 use SiloKit\Symfony\Http\AgentAccessPrincipal;
+use SiloKit\Mcp\McpServer;
+use SiloKit\Mcp\McpTool;
+use SiloKit\Symfony\Mcp\McpController;
+use SiloKit\Symfony\Mcp\McpServices;
 use SiloKit\Contracts\Authentication\AgentDelegations;
 use SiloKit\Symfony\DependencyInjection\CoreServices;
 use SiloKit\Symfony\Http\AccessTokenPrincipal;
@@ -100,6 +104,11 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_it
  *             resource: https://shop.example/mcp  # optional: the protected resource (silokit/mcp's endpoint)
  *             paths: { authorization: /oauth/authorize, token: /oauth/token, registration: /oauth/register }
  *                                              # the routes the application gives the consent page and the controllers
+ *             mcp:                             # optional (D73 MC2): needs silokit/mcp; route Mcp\McpController at resource's path
+ *                 enabled: true
+ *                 origins: [https://claude.ai]  # browser Origins allowed to call it (none sent: allowed)
+ *                 name: shop                   # serverInfo; version too
+ *                                              # tools: services implementing SiloKit\Mcp\McpTool (autoconfigured)
  *         channels:                            # optional (D60): needs module-channels (and module-communications) in Core
  *             enabled: true
  *             silo: SILO-PLATFORM              # the Silo that owns the connections (they are made at runtime)
@@ -151,6 +160,15 @@ final class SiloKitBundle extends AbstractBundle
                                 ->scalarNode('authorization')->defaultValue('/oauth/authorize')->end()
                                 ->scalarNode('token')->defaultValue('/oauth/token')->end()
                                 ->scalarNode('registration')->defaultValue('/oauth/register')->end()
+                            ->end()
+                        ->end()
+                        ->arrayNode('mcp')
+                            ->canBeEnabled()
+                            ->children()
+                                ->arrayNode('origins')->scalarPrototype()->end()->end()
+                                ->scalarNode('name')->defaultNull()->end()
+                                ->scalarNode('version')->defaultValue('0.1.0')->end()
+                                ->scalarNode('instructions')->defaultNull()->end()
                             ->end()
                         ->end()
                     ->end()
@@ -268,12 +286,28 @@ final class SiloKitBundle extends AbstractBundle
         $s->set(AgentAccessPrincipal::class)->args([service(AgentDelegations::class), service(SiloResolver::class), service(SignInBridge::class),
             service(PersonDirectory::class), service(AccessTokenPrincipal::class), $config['silo_id'], $config['silo_header'],
             service(RequestSilo::class)->nullOnInvalid()]);
+
+        if ($a['mcp']['enabled']) {
+            if (!class_exists(McpServer::class)) {
+                throw new \InvalidArgumentException('silokit.agents.mcp needs silokit/mcp (composer require silokit/mcp).');
+            }
+            if ($a['resource'] === null) {
+                throw new \InvalidArgumentException('silokit.agents.mcp needs silokit.agents.resource: the MCP endpoint\'s URL.');
+            }
+            $s->set(McpServer::class)->factory([McpServices::class, 'server'])->args([service('silokit.application'), service(AgentDelegations::class),
+                tagged_iterator('silokit.mcp_tool'), rtrim($a['issuer'], '/') . '/.well-known/oauth-protected-resource', $a['mcp']['origins'],
+                $a['mcp']['name'] ?? $config['application_id'], $a['mcp']['version'], $a['mcp']['instructions']])->lazy();
+            $s->set(McpController::class)->args([service(McpServer::class), service(CurrentContext::class)])->public()->tag('controller.service_arguments');
+        }
     }
 
     public function build(ContainerBuilder $container): void
     {
         parent::build($container);
         $container->addCompilerPass(new TagPersonErasersPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 100);
+        if (interface_exists(McpTool::class)) {
+            $container->registerForAutoconfiguration(McpTool::class)->addTag('silokit.mcp_tool'); // D73: the application's MCP tools
+        }
     }
 
     /** @param array<string, mixed> $config */

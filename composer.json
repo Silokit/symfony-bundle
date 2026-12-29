@@ -17,6 +17,10 @@
         {
             "type": "vcs",
             "url": "https://github.com/Silokit/module-localization"
+        },
+        {
+            "type": "vcs",
+            "url": "https://github.com/Silokit/mcp"
         }
     ],
     "require": {
@@ -30,6 +34,7 @@
     },
     "require-dev": {
         "phpunit/phpunit": "^11.5",
+        "silokit/mcp": "^0.1@dev",
         "silokit/module-core": "^0.1@dev",
         "silokit/module-localization": "^0.1@dev",
         "symfony/messenger": "^7.1",
@@ -41,7 +46,8 @@
         "symfony/security-core": "SiloKitVoter: Policy decisions through is_granted()",
         "symfony/messenger": "MessengerBrokerPublisher: Core's outbox to a message bus",
         "silokit/module-localization": "Translations (D50): locale resolution per request, Locales, Translator and Formatter services, SiloKit catalogues in Symfony's translator",
-        "symfony/translation": "SiloKitTranslator: SiloKit catalogues through the framework translator and Twig's trans filter"
+        "symfony/translation": "SiloKitTranslator: SiloKit catalogues through the framework translator and Twig's trans filter",
+        "silokit/mcp": "An MCP endpoint for agents acting for a person (silokit.agents.mcp, D73)"
     },
     "autoload": {
         "psr-4": {

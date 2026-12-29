@@ -187,6 +187,24 @@ final class BundleTest extends TestCase
         }
     }
 
+    public function testTheMcpEndpointIsWiredWithTheApplicationsTools(): void
+    {
+        $base = ['application_id' => 'shop', 'integration_principal' => 'spn_01J00000000000000000000001', 'silo_id' => 'SILO-SHOP',
+            'phone_sign_in' => ['enabled' => true]];
+        $agents = ['enabled' => true, 'issuer' => 'https://shop.example', 'resource' => 'https://shop.example/mcp'];
+        self::assertFalse(self::container($base + ['agents' => $agents])->hasDefinition(\SiloKit\Mcp\McpServer::class));
+
+        $c = self::container($base + ['agents' => $agents + ['mcp' => ['enabled' => true, 'origins' => ['https://claude.ai']]]]);
+        self::assertTrue($c->getDefinition(\SiloKit\Mcp\McpServer::class)->isLazy());
+        $args = $c->getDefinition(\SiloKit\Mcp\McpServer::class)->getArguments();
+        self::assertSame(['https://shop.example/.well-known/oauth-protected-resource', ['https://claude.ai'], 'shop'], [$args[3], $args[4], $args[5]]);
+        self::assertTrue($c->hasDefinition(\SiloKit\Symfony\Mcp\McpController::class));
+        self::assertArrayHasKey(\SiloKit\Mcp\McpTool::class, $c->getAutoconfiguredInstanceof(), 'tools are tagged by their interface');
+
+        $this->expectException(\InvalidArgumentException::class); // the resource URL is where the endpoint is
+        self::container($base + ['agents' => ['enabled' => true, 'issuer' => 'https://shop.example', 'mcp' => ['enabled' => true]]]);
+    }
+
     public function testABadLocaleConfigurationFailsAtBoot(): void
     {
         $this->expectException(\SiloKit\Contracts\Error\ContractViolation::class);
