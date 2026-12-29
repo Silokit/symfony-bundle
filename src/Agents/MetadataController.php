@@ -28,14 +28,20 @@ final class MetadataController
     ) {
     }
 
+    /** @throws \InvalidArgumentException a misconfigured origin, checked here when it came from %env() (AgentOrigins) */
+    private function issuer(): string
+    {
+        return AgentOrigins::issuer($this->issuer);
+    }
+
     public function server(): JsonResponse
     {
-        return new JsonResponse($this->agents->serverMetadata($this->issuer, $this->paths), 200, ['Cache-Control' => 'public, max-age=3600']);
+        return new JsonResponse($this->agents->serverMetadata($this->issuer(), $this->paths), 200, ['Cache-Control' => 'public, max-age=3600']);
     }
 
     public function resource(): JsonResponse
     {
-        return new JsonResponse($this->agents->resourceMetadata($this->issuer, $this->resource ?? rtrim($this->issuer, '/')), 200,
+        return new JsonResponse($this->agents->resourceMetadata($this->issuer(), AgentOrigins::resource($this->resource, $this->issuer)), 200,
             ['Cache-Control' => 'public, max-age=3600']);
     }
 }

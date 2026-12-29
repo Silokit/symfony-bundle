@@ -31,6 +31,7 @@ use SiloKit\Symfony\Channels\ChannelServices;
 use SiloKit\Symfony\Channels\InboundWorker;
 use SiloKit\Symfony\Channels\WebhookController;
 use SiloKit\Symfony\Agents\AgentAuthorization;
+use SiloKit\Symfony\Agents\AgentOrigins;
 use SiloKit\Symfony\Agents\MetadataController;
 use SiloKit\Symfony\Agents\RegistrationController;
 use SiloKit\Symfony\Agents\TokenController;
@@ -270,11 +271,14 @@ final class SiloKitBundle extends AbstractBundle
         if (!$config['phone_sign_in']['enabled']) {
             throw new \InvalidArgumentException('silokit.agents needs silokit.phone_sign_in: the person signs in before they consent.');
         }
-        if (!\is_string($a['issuer']) || preg_match('~^https://[^/?#\s]+$~D', rtrim($a['issuer'], '/')) !== 1) {
+        if (!\is_string($a['issuer'])) {
             throw new \InvalidArgumentException('silokit.agents.issuer is the application\'s https origin, such as https://shop.example.');
         }
-        if ($a['resource'] !== null && preg_match('~^https://\S+$~D', $a['resource']) !== 1) {
-            throw new \InvalidArgumentException('silokit.agents.resource is an https URL.');
+        if (!AgentOrigins::fromEnv($a['issuer'])) {
+            AgentOrigins::issuer($a['issuer']); // literal values fail the build; %env() ones fail when first used
+        }
+        if (!AgentOrigins::fromEnv($a['resource']) && !AgentOrigins::fromEnv($a['issuer'])) {
+            AgentOrigins::resource($a['resource'], $a['issuer']);
         }
         $s->set(AgentDelegations::class)->factory([CoreServices::class, 'agents'])->args([service('silokit.application'), $config['silo_id']])->lazy();
         $s->set(AgentAuthorization::class)->args([service(AgentDelegations::class), service(SiloResolver::class), service(SignInBridge::class)]);
@@ -295,7 +299,7 @@ final class SiloKitBundle extends AbstractBundle
                 throw new \InvalidArgumentException('silokit.agents.mcp needs silokit.agents.resource: the MCP endpoint\'s URL.');
             }
             $s->set(McpServer::class)->factory([McpServices::class, 'server'])->args([service('silokit.application'), service(AgentDelegations::class),
-                tagged_iterator('silokit.mcp_tool'), rtrim($a['issuer'], '/') . '/.well-known/oauth-protected-resource', $a['mcp']['origins'],
+                tagged_iterator('silokit.mcp_tool'), $a['issuer'], $a['mcp']['origins'],
                 $a['mcp']['name'] ?? $config['application_id'], $a['mcp']['version'], $a['mcp']['instructions']])->lazy();
             $s->set(McpController::class)->args([service(McpServer::class), service(CurrentContext::class)])->public()->tag('controller.service_arguments');
         }

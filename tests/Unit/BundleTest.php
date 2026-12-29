@@ -187,6 +187,19 @@ final class BundleTest extends TestCase
         }
     }
 
+    public function testAnIssuerFromTheEnvironmentIsCheckedWhenFirstUsedAndLoopbackHttpIsAllowed(): void
+    {
+        $base = ['application_id' => 'shop', 'integration_principal' => 'spn_01J00000000000000000000001', 'silo_id' => 'SILO-SHOP',
+            'phone_sign_in' => ['enabled' => true]];
+        $fromEnv = (new \Symfony\Component\DependencyInjection\ParameterBag\EnvPlaceholderParameterBag())->get('env(SHOP_ORIGIN)');
+        $c = self::container($base + ['agents' => ['enabled' => true, 'issuer' => $fromEnv, 'resource' => $fromEnv . '/mcp', 'mcp' => ['enabled' => true]]]);
+        self::assertSame($fromEnv, $c->getDefinition(\SiloKit\Symfony\Agents\MetadataController::class)->getArgument(1), 'a deployment sets its own origin');
+        self::assertSame($fromEnv, $c->getDefinition(\SiloKit\Mcp\McpServer::class)->getArgument(3));
+
+        $c = self::container($base + ['agents' => ['enabled' => true, 'issuer' => 'http://localhost:8088']]);
+        self::assertTrue($c->hasDefinition(\SiloKit\Symfony\Agents\MetadataController::class), 'development on loopback http');
+    }
+
     public function testTheMcpEndpointIsWiredWithTheApplicationsTools(): void
     {
         $base = ['application_id' => 'shop', 'integration_principal' => 'spn_01J00000000000000000000001', 'silo_id' => 'SILO-SHOP',
@@ -197,7 +210,7 @@ final class BundleTest extends TestCase
         $c = self::container($base + ['agents' => $agents + ['mcp' => ['enabled' => true, 'origins' => ['https://claude.ai']]]]);
         self::assertTrue($c->getDefinition(\SiloKit\Mcp\McpServer::class)->isLazy());
         $args = $c->getDefinition(\SiloKit\Mcp\McpServer::class)->getArguments();
-        self::assertSame(['https://shop.example/.well-known/oauth-protected-resource', ['https://claude.ai'], 'shop'], [$args[3], $args[4], $args[5]]);
+        self::assertSame(['https://shop.example', ['https://claude.ai'], 'shop'], [$args[3], $args[4], $args[5]]); // the metadata URL is made at runtime
         self::assertTrue($c->hasDefinition(\SiloKit\Symfony\Mcp\McpController::class));
         self::assertArrayHasKey(\SiloKit\Mcp\McpTool::class, $c->getAutoconfiguredInstanceof(), 'tools are tagged by their interface');
 

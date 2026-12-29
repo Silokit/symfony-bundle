@@ -2,6 +2,12 @@
 
 ## Unreleased (0.1.0-dev)
 
+- **The agents' issuer and resource can come from the environment (D73, settled while building).** `silokit.agents.issuer`
+  and `resource` accept `%env()%`, so each deployment sets its own origin; `Agents\AgentOrigins` checks those values when
+  a service first uses them (literal values still fail the build). Both are https, or http on a loopback host
+  (localhost, 127.0.0.1, [::1]) for development, which no outside agent can reach. The MCP server's RFC 9728 metadata
+  URL is made from the issuer at runtime. 56/56 (the 7 localization tests need intl).
+
 - **The MCP endpoint (D73 MC2).** `silokit.agents.mcp`: silokit/mcp's `McpServer` (lazy, with module-auth's declared
   scopes, Core's audit writer and the RFC 9728 metadata URL) behind the invokable `Mcp\McpController`; services
   implementing `SiloKit\Mcp\McpTool` are its tools. `silokit/mcp` is suggested, and required for development. 52/52.
